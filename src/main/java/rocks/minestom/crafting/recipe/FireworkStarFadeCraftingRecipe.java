@@ -9,6 +9,7 @@ import net.minestom.server.item.component.FireworkExplosion;
 import rocks.minestom.crafting.CraftingGrid;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public final class FireworkStarFadeCraftingRecipe implements CraftingRecipe {
@@ -70,11 +71,8 @@ public final class FireworkStarFadeCraftingRecipe implements CraftingRecipe {
         usage.addTo(starSlot.slotIndex(), 1);
 
         var starItem = starSlot.item();
-        var existingExplosion = starItem.get(DataComponents.FIREWORK_EXPLOSION);
-
-        if (existingExplosion == null) {
-            return null;
-        }
+        var existingExplosion = starItem.get(DataComponents.FIREWORK_EXPLOSION,
+            new FireworkExplosion(FireworkExplosion.Shape.SMALL_BALL, List.of(), List.of(), false, false));
 
         var newExplosion = new FireworkExplosion(
                 existingExplosion.shape(),
@@ -84,7 +82,7 @@ public final class FireworkStarFadeCraftingRecipe implements CraftingRecipe {
                 existingExplosion.hasTwinkle()
         );
 
-        var result = starItem.with(DataComponents.FIREWORK_EXPLOSION, newExplosion);
+        var result = starItem.withAmount(1).with(DataComponents.FIREWORK_EXPLOSION, newExplosion);
 
         return new CraftingRecipeMatch(this, result, usage, craftingGrid);
     }

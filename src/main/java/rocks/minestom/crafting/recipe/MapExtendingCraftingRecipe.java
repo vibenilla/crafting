@@ -1,59 +1,69 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.item.MaterialTags;
 import net.minestom.server.item.component.MapPostProcessing;
+import net.minestom.server.network.packet.server.play.MapDataPacket;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
+import rocks.minestom.crafting.CraftingMaps;
+import rocks.minestom.crafting.Ingredient;
 
-public final class MapExtendingCraftingRecipe implements CraftingRecipe {
+import java.util.List;
+
+public record MapExtendingCraftingRecipe(Ingredient map, Ingredient material, RecipeResult result, CraftingMaps maps) implements CraftingRecipe {
+    public MapExtendingCraftingRecipe() {
+        this(Ingredient.vanillaTag(MaterialTags.EXTENDABLE_MAPS), Ingredient.ofMaterial(Material.PAPER),
+            RecipeResult.KEEP_INPUT, new CraftingMaps.Memory());
+    }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
-        if (craftingGrid.width() != 3 || craftingGrid.height() != 3) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid grid) {
+        if (grid.width() != 3 || grid.height() != 3) {
             return null;
         }
 
-        if (craftingGrid.nonEmptySlots().size() != 9) {
-            return null;
-        }
+        var source = ItemStack.AIR;
 
-        CraftingGrid.CraftingGridSlot filledMapSlot = null;
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
+        for (var index = 0; index < grid.size(); index++) {
+            var item = grid.slots()[index].item();
+            var ingredient = index == 4 ? this.map : this.material;
 
-        for (var rowIndex = 0; rowIndex < 3; rowIndex++) {
-            for (var columnIndex = 0; columnIndex < 3; columnIndex++) {
-                var gridSlot = craftingGrid.slot(columnIndex, rowIndex);
-                var item = gridSlot.item();
+            if (!ingredient.matches(item)) {
+                return null;
+            }
 
-                if (item.isAir()) {
-                    return null;
-                }
-
-                if (columnIndex == 1 && rowIndex == 1) {
-                    if (!item.has(DataComponents.MAP_ID)) {
-                        return null;
-                    }
-                    filledMapSlot = gridSlot;
-                } else {
-                    if (item.material() != Material.PAPER) {
-                        return null;
-                    }
-                }
-
-                usage.addTo(gridSlot.slotIndex(), 1);
+            if (source.isAir() && item.has(DataComponents.MAP_ID)) {
+                source = item;
             }
         }
 
-        if (filledMapSlot == null) {
+        var id = source.get(DataComponents.MAP_ID);
+        var data = id == null ? null : this.maps.get(id);
+
+        if (data == null || data.scale() >= 4) {
             return null;
         }
 
-        var result = filledMapSlot.item()
-                .withAmount(1)
-                .with(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.SCALE);
+        var output = this.result.apply(source).with(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.SCALE);
+        return CraftingRecipeMatch.create(this, output, grid);
+    }
 
-        return new CraftingRecipeMatch(this, result, usage, craftingGrid);
+    @Override
+    public ItemStack finish(Player player, ItemStack preview) {
+        var id = preview.get(DataComponents.MAP_ID);
+        var source = id == null ? null : this.maps.get(id);
+
+        if (source == null || source.scale() >= 4) {
+            return ItemStack.AIR;
+        }
+
+        var scaled = source.scaled();
+        var newId = this.maps.create(scaled);
+        player.sendPacket(new MapDataPacket(newId, (byte) scaled.scale(), false, scaled.trackingPosition(), List.of(), null));
+        return preview.without(DataComponents.MAP_POST_PROCESSING).with(DataComponents.MAP_ID, newId);
     }
 }

@@ -67,7 +67,9 @@ public final class CraftingShiftClickListener implements EventListener<@NotNull 
                 break;
             }
 
-            if (!event.getPlayer().getInventory().addItemStack(recipeMatch.result())) {
+            var output = recipeMatch.recipe().finish(event.getPlayer(), recipeMatch.result());
+
+            if (output.isAir() || !event.getPlayer().getInventory().addItemStack(output)) {
                 break;
             }
 
@@ -94,6 +96,12 @@ public final class CraftingShiftClickListener implements EventListener<@NotNull 
         int pickupAmount = isRightClick ? 1 : resultStack.amount();
 
         if (!this.canPickup(cursorItem, resultStack, pickupAmount)) {
+            return;
+        }
+
+        resultStack = recipeMatch.recipe().finish(event.getPlayer(), resultStack);
+
+        if (resultStack.isAir()) {
             return;
         }
 

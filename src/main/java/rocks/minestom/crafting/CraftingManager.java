@@ -25,19 +25,24 @@ public final class CraftingManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(CraftingManager.class);
 
     private final ItemTagManager tagManager;
+    private final CraftingMaps maps;
     private final List<CraftingRecipe> recipes = new ArrayList<>();
     private final Map<AbstractInventory, CraftingWorkspace> workspaces = new IdentityHashMap<>();
 
     public CraftingManager(Path dataDirectory) {
+        this(dataDirectory, new CraftingMaps.Memory());
+    }
+
+    public CraftingManager(Path dataDirectory, CraftingMaps maps) {
+        this.maps = maps;
         var tagDirectory = dataDirectory.resolve("tags").resolve("item");
         this.tagManager = new ItemTagManager(tagDirectory);
         this.loadRecipes(dataDirectory.resolve("recipe"));
-        this.registerSpecialRecipes();
         LOGGER.info("Registered {} crafting recipes.", this.recipes.size());
     }
 
-    private void registerSpecialRecipes() {
-        this.recipes.add(new MapExtendingCraftingRecipe());
+    public CraftingMaps getMaps() {
+        return this.maps;
     }
 
     private void loadRecipes(Path recipeDirectory) {
@@ -66,6 +71,8 @@ public final class CraftingManager {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
                 case "minecraft:crafting_shapeless" -> this.loadShapeless(recipeObject);
                 case "minecraft:crafting_transmute" -> this.loadTransmute(recipeObject);
+                case "minecraft:crafting_special_mapextending" -> this.recipes.add(new MapExtendingCraftingRecipe(
+                    this.ingredient(recipeObject, "map"), this.ingredient(recipeObject, "material"), RecipeResult.read(recipeObject.get("result"), true), this.maps));
                 case "minecraft:crafting_special_repairitem" -> this.recipes.add(new RepairItemCraftingRecipe());
                 case "minecraft:crafting_decorated_pot" -> this.recipes.add(new DecoratedPotCraftingRecipe(
                     this.ingredient(recipeObject, "back"), this.ingredient(recipeObject, "left"), this.ingredient(recipeObject, "right"),

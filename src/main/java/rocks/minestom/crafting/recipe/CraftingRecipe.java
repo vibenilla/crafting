@@ -1,7 +1,9 @@
 package rocks.minestom.crafting.recipe;
 
+import net.minestom.server.entity.Player;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 
 import java.util.ArrayList;
@@ -20,7 +22,11 @@ public interface CraftingRecipe {
         return ItemStack.AIR;
     }
 
-    CraftingRecipeMatch match(CraftingGrid craftingGrid);
+    @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid);
+
+    default ItemStack finish(Player player, ItemStack preview) {
+        return preview;
+    }
 
     default List<ItemStack> getRemainingItems(CraftingGrid craftingGrid) {
         var remainders = new ArrayList<ItemStack>(craftingGrid.size());

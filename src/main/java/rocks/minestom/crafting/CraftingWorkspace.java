@@ -252,7 +252,6 @@ public final class CraftingWorkspace {
 
                 this.currentMatch = null;
                 this.consumeInputs(match);
-                this.handleRemainders(this.owner, match);
             } finally {
                 this.updatingGrid = false;
             }
@@ -370,43 +369,37 @@ public final class CraftingWorkspace {
     }
 
     private void consumeInputs(CraftingRecipeMatch recipeMatch) {
-        for (var usageEntry : recipeMatch.usage().int2IntEntrySet()) {
-            var slotIndex = usageEntry.getIntKey();
-            var usageAmount = usageEntry.getIntValue();
-
-            if (usageAmount <= 0) {
-                continue;
-            }
-
-            var slotItem = this.inventory.getItemStack(slotIndex);
-            var remaining = slotItem.consume(usageAmount);
-            this.inventory.setItemStack(slotIndex, remaining);
-        }
-    }
-
-    private void handleRemainders(Player player, CraftingRecipeMatch recipeMatch) {
-        var remainders = recipeMatch.recipe().getRemainingItems(recipeMatch.grid());
-        var gridSlots = recipeMatch.grid().slots();
+        var grid = recipeMatch.grid();
+        var manual = this.manager.match(grid);
+        var recipe = manual == null ? recipeMatch.recipe() : manual.recipe();
+        var remainders = recipe.getRemainingItems(grid);
+        var gridSlots = grid.slots();
 
         for (var slotOffset = 0; slotOffset < gridSlots.length; slotOffset++) {
-            var remainder = remainders.get(slotOffset);
+            var slot = gridSlots[slotOffset];
 
-            if (remainder == null || remainder.isAir()) {
+            if (slot.item().isAir()) {
                 continue;
             }
 
-            var slotIndex = gridSlots[slotOffset].slotIndex();
-            var currentStack = this.inventory.getItemStack(slotIndex);
+            var slotIndex = slot.slotIndex();
+            var currentStack = slot.item().consume(1);
+            this.inventory.setItemStack(slotIndex, currentStack);
+            var remainder = remainders.get(slotOffset);
+
+            if (remainder.isAir()) {
+                continue;
+            }
 
             if (currentStack.isAir()) {
                 this.inventory.setItemStack(slotIndex, remainder);
             } else if (currentStack.isSimilar(remainder)) {
                 this.inventory.setItemStack(slotIndex, currentStack.withAmount(currentStack.amount() + remainder.amount()));
             } else {
-                var remaining = CraftingTransfer.store(player, remainder);
+                var remaining = CraftingTransfer.store(this.owner, remainder);
 
-                if (!remaining.isAir() && player.getGameMode() != GameMode.CREATIVE) {
-                    this.manager.returnItem(player, remaining, true);
+                if (!remaining.isAir() && this.owner.getGameMode() != GameMode.CREATIVE) {
+                    this.manager.returnItem(this.owner, remaining, true);
                 }
             }
         }

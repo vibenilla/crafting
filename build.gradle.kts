@@ -9,8 +9,8 @@ plugins {
 description = "A library for Minestom crafting"
 group = "rocks.minestom"
 
-val minestomVersion = "26_3-20261007.224755-10"
-val mcVersion = "26.3"
+val minestomVersion = "2026.12.08a-26.4"
+val mcVersion = "26.4"
 val date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
 version = "$date-$mcVersion"
 
@@ -95,7 +95,7 @@ val minecraftClient by configurations.creating {
 }
 
 dependencies {
-    minecraftClient("com.mojang:client:e877b6a07acd633fb3bb475002175cec036e7b87@jar")
+    minecraftClient("com.mojang:client:4c2bf9e253762186ec9d85a4583ace96caa2a82e@jar")
     compileOnly("net.minestom:minestom:$minestomVersion")
     compileOnly("it.unimi.dsi:fastutil:8.5.18")
     compileOnly("org.slf4j:slf4j-api:2.0.17")

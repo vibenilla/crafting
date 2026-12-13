@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -34,11 +35,64 @@ public final class ItemTagManager {
             LOGGER.warn("Failed to read item tags in {}", tagDirectory, exception);
         }
 
-        var visited = new HashSet<Key>();
+        var dependencies = new HashMap<Key, Set<Key>>();
+        var dependents = new HashMap<Key, Set<Key>>();
+        var ready = new ArrayDeque<Key>();
+
+        for (var required : List.of(true, false)) {
+            for (var definition : definitions.entrySet()) {
+                var key = definition.getKey();
+                var nested = dependencies.computeIfAbsent(key, ignored -> new HashSet<>());
+
+                for (var entry : definition.getValue()) {
+                    if (entry.tag() && entry.required() == required && definitions.containsKey(entry.key())
+                        && !reaches(dependencies, entry.key(), key)) {
+                        nested.add(entry.key());
+                        dependents.computeIfAbsent(entry.key(), ignored -> new HashSet<>()).add(key);
+                    }
+                }
+            }
+        }
 
         for (var key : definitions.keySet()) {
-            this.resolve(key, definitions, visited);
+            if (dependencies.get(key).isEmpty()) {
+                ready.add(key);
+            }
         }
+
+        while (!ready.isEmpty()) {
+            var key = ready.removeFirst();
+            this.resolve(key, definitions.get(key));
+
+            for (var dependent : dependents.getOrDefault(key, Set.of())) {
+                var remaining = dependencies.get(dependent);
+                remaining.remove(key);
+
+                if (remaining.isEmpty()) {
+                    ready.add(dependent);
+                }
+            }
+        }
+    }
+
+    private static boolean reaches(Map<Key, Set<Key>> dependencies, Key start, Key destination) {
+        var pending = new ArrayDeque<Key>();
+        var visited = new HashSet<Key>();
+        pending.add(start);
+
+        while (!pending.isEmpty()) {
+            var current = pending.removeFirst();
+
+            if (current.equals(destination)) {
+                return true;
+            }
+
+            if (visited.add(current)) {
+                pending.addAll(dependencies.getOrDefault(current, Set.of()));
+            }
+        }
+
+        return false;
     }
 
     private static void readDefinition(Path directory, Path path, Map<Key, List<Entry>> definitions) {
@@ -65,16 +119,11 @@ public final class ItemTagManager {
         return this.resolved.getOrDefault(tagKey, Set.of());
     }
 
-    private void resolve(Key key, Map<Key, List<Entry>> definitions, Set<Key> visited) {
-        if (!visited.add(key) || !definitions.containsKey(key)) {
-            return;
-        }
-
+    private void resolve(Key key, List<Entry> entries) {
         var materials = new LinkedHashSet<Material>();
 
-        for (var entry : definitions.get(key)) {
+        for (var entry : entries) {
             if (entry.tag()) {
-                this.resolve(entry.key(), definitions, visited);
                 var nested = this.resolved.get(entry.key());
 
                 if (nested != null) {

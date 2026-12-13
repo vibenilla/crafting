@@ -72,7 +72,7 @@ final class CraftingTransfer {
     static boolean spawn(Player player, ItemStack item) {
         var instance = player.getInstance();
 
-        if (instance == null || item.isAir()) {
+        if (instance == null || item.isAir() || !instance.isChunkLoaded(player.getPosition())) {
             return false;
         }
 
@@ -85,7 +85,11 @@ final class CraftingTransfer {
         var entity = new ItemEntity(item);
         entity.setPickupDelay(40L, TimeUnit.SERVER_TICK);
         entity.setVelocity(velocity.mul(20.0));
-        entity.setInstance(instance, position);
+
+        if (entity.setInstance(instance, position) == null) {
+            return false;
+        }
+
         player.swingMainHand();
         return true;
     }

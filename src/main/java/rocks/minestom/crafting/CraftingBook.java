@@ -61,7 +61,7 @@ public final class CraftingBook {
             default -> throw new IllegalArgumentException("Invalid recipe category");
         };
         var group = definition.has("group") ? definition.get("group").getAsString() : "";
-        var notify = !definition.has("show_notification") || definition.get("show_notification").getAsBoolean();
+        var notify = CraftingManager.flag(definition, "show_notification", true);
         var entry = BookRecipe.create(id, recipe, category, group.isEmpty() ? null : group, notify);
         this.ids.put(recipe, id);
 

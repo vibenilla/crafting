@@ -2,12 +2,14 @@ package rocks.minestom.crafting.recipe;
 
 import com.google.gson.JsonElement;
 import net.kyori.adventure.key.Key;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.codec.Transcoder;
 import net.minestom.server.component.DataComponent;
 import net.minestom.server.component.DataComponentMap;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.registry.RegistryTranscoder;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -38,8 +40,18 @@ public record RecipeResult(@Nullable Material material, int count, DataComponent
             throw new IllegalArgumentException("Missing result item");
         }
 
+        if (object.has("count") && !object.getAsJsonPrimitive("count").isNumber()) {
+            throw new IllegalArgumentException("Invalid result count");
+        }
+
         var count = object.has("count") ? object.get("count").getAsBigDecimal().intValueExact() : 1;
-        var components = object.has("components") ? DataComponent.PATCH_CODEC.decode(Transcoder.JSON, object.get("components")).orElseThrow() : DataComponentMap.EMPTY;
+        var components = DataComponentMap.EMPTY;
+
+        if (object.has("components")) {
+            var transcoder = new RegistryTranscoder<>(Transcoder.JSON, MinecraftServer.process());
+            components = DataComponent.PATCH_CODEC.decode(transcoder, object.get("components")).orElseThrow();
+        }
+
         return new RecipeResult(material, count, components);
     }
 
@@ -58,7 +70,7 @@ public record RecipeResult(@Nullable Material material, int count, DataComponent
 
         for (var component : List.of(DataComponents.CONTAINER, DataComponents.BUNDLE_CONTENTS, DataComponents.CHARGED_PROJECTILES)) {
             for (var item : stack.get(component, List.of())) {
-                if (item.amount() > item.maxStackSize()) {
+                if (item.amount() > item.get(DataComponents.MAX_STACK_SIZE, 1)) {
                     return false;
                 }
             }

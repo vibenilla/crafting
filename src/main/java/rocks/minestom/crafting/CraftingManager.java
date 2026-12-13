@@ -213,6 +213,10 @@ public final class CraftingManager {
         var bottom = -1;
 
         for (var row = 0; row < patternArray.size(); row++) {
+            if (!patternArray.get(row).isJsonPrimitive() || !patternArray.get(row).getAsJsonPrimitive().isString()) {
+                return;
+            }
+
             var patternRow = patternArray.get(row).getAsString();
 
             if (rawWidth > 3 || patternRow.length() != rawWidth) {
@@ -311,9 +315,31 @@ public final class CraftingManager {
         }
 
         var bounds = bounds(recipeObject.get("material_count"), 1, 1, 8);
-        var addCount = recipeObject.has("add_material_count_to_result") && recipeObject.get("add_material_count_to_result").getAsBoolean();
+        var addCount = flag(recipeObject, "add_material_count_to_result", false);
         this.recipes.add(new TransmuteCraftingRecipe(baseIngredient, catalystIngredient, bounds.minimum(), bounds.maximum(),
             addCount, RecipeResult.read(resultElement, true)));
+    }
+
+    static boolean flag(JsonObject object, String name, boolean fallback) {
+        if (!object.has(name)) {
+            return fallback;
+        }
+
+        var value = object.getAsJsonPrimitive(name);
+
+        if (!value.isBoolean()) {
+            throw new IllegalArgumentException("Invalid flag: " + name);
+        }
+
+        return value.getAsBoolean();
+    }
+
+    private static int bound(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Expected numeric recipe bound");
+        }
+
+        return value.getAsBigDecimal().intValueExact();
     }
 
     private static Bounds bounds(@Nullable JsonElement value, int lower, int defaultMaximum, int upper) {
@@ -322,10 +348,10 @@ public final class CraftingManager {
 
         if (value != null && value.isJsonObject()) {
             var object = value.getAsJsonObject();
-            minimum = object.has("min") ? object.get("min").getAsBigDecimal().intValueExact() : lower;
-            maximum = object.has("max") ? object.get("max").getAsBigDecimal().intValueExact() : upper;
+            minimum = bound(Objects.requireNonNull(object.get("min")));
+            maximum = bound(Objects.requireNonNull(object.get("max")));
         } else if (value != null) {
-            minimum = value.getAsBigDecimal().intValueExact();
+            minimum = bound(value);
             maximum = minimum;
         }
 
@@ -344,6 +370,7 @@ public final class CraftingManager {
         if (ingredientElement == null) {
             return null;
         }
+
         if (ingredientElement.isJsonPrimitive() && ingredientElement.getAsJsonPrimitive().isString()) {
             return this.parseIngredientString(ingredientElement.getAsString());
         } else if (ingredientElement.isJsonArray()) {
@@ -369,7 +396,7 @@ public final class CraftingManager {
         return null;
     }
 
-    private Ingredient parseIngredientString(String ingredientValue) {
+    private @Nullable Ingredient parseIngredientString(String ingredientValue) {
         if (ingredientValue == null || ingredientValue.isEmpty()) {
             return null;
         }

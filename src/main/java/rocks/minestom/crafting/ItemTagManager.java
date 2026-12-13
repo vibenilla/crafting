@@ -49,7 +49,7 @@ public final class ItemTagManager {
 
             for (var value : JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("values")) {
                 var object = value.isJsonObject() ? value.getAsJsonObject() : null;
-                var required = object == null || !object.has("required") || object.get("required").getAsBoolean();
+                var required = object == null || CraftingManager.flag(object, "required", true);
                 var id = object == null ? value.getAsString() : object.get("id").getAsString();
                 var tag = id.startsWith("#");
                 entries.add(new Entry(Key.key(tag ? id.substring(1) : id), tag, required));

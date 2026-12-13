@@ -1,136 +1,104 @@
 package rocks.minestom.crafting;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.item.Material;
-import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-/**
- * Loads the vanilla item tag definitions and exposes them as resolved material sets.
- */
 public final class ItemTagManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(ItemTagManager.class);
 
-    private final Map<Key, TagDefinition> definitions = new LinkedHashMap<>();
-    private final Map<Key, Set<Material>> resolved = new IdentityHashMap<>();
+    private final Map<Key, Set<Material>> resolved;
 
     public ItemTagManager(Path tagDirectory) {
-        this.loadDefinitions(tagDirectory);
-    }
+        this.resolved = new HashMap<>();
+        var definitions = new HashMap<Key, List<Entry>>();
 
-    private static Key toTagKey(Path tagFilePath) {
-        var relativePath = tagFilePath;
-
-        for (var segmentIndex = tagFilePath.getNameCount() - 1; segmentIndex >= 0; segmentIndex--) {
-            if (tagFilePath.getName(segmentIndex).toString().equals("item")) {
-                relativePath = tagFilePath.subpath(segmentIndex + 1, tagFilePath.getNameCount());
-                break;
-            }
-        }
-
-        var tagName = relativePath.toString()
-                .replace('\\', '/')
-                .replace(".json", "");
-
-        return Key.key("minecraft", tagName);
-    }
-
-    private void loadDefinitions(Path tagDirectory) {
-        if (!Files.exists(tagDirectory)) {
-            LOGGER.warn("Item tag directory {} is missing, crafting tags will be empty.", tagDirectory);
-            return;
-        }
-
-        try {
-            Files.walk(tagDirectory)
-                    .filter(Files::isRegularFile)
-                    .filter(filePath -> filePath.toString().endsWith(".json"))
-                    .sorted()
-                    .forEach(this::readDefinition);
+        try (var files = Files.walk(tagDirectory)) {
+            files.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".json"))
+                .sorted().forEach(path -> readDefinition(tagDirectory, path, definitions));
         } catch (IOException exception) {
-            LOGGER.error("Failed to enumerate item tag directory {}", tagDirectory, exception);
+            LOGGER.warn("Failed to read item tags in {}", tagDirectory, exception);
+        }
+
+        var visited = new HashSet<Key>();
+
+        for (var key : definitions.keySet()) {
+            this.resolve(key, definitions, visited);
         }
     }
 
-    private void readDefinition(Path tagFilePath) {
-        try (var reader = Files.newBufferedReader(tagFilePath)) {
-            var tagObject = JsonParser.parseReader(reader).getAsJsonObject();
-            var valuesArray = tagObject.getAsJsonArray("values");
+    private static void readDefinition(Path directory, Path path, Map<Key, List<Entry>> definitions) {
+        try (var reader = Files.newBufferedReader(path)) {
+            var name = directory.relativize(path).toString().replace('\\', '/');
+            var key = Key.key("minecraft", name.substring(0, name.length() - 5));
+            var entries = new ArrayList<Entry>();
 
-            if (valuesArray == null) {
-                return;
+            for (var value : JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("values")) {
+                var object = value.isJsonObject() ? value.getAsJsonObject() : null;
+                var required = object == null || !object.has("required") || object.get("required").getAsBoolean();
+                var id = object == null ? value.getAsString() : object.get("id").getAsString();
+                var tag = id.startsWith("#");
+                entries.add(new Entry(Key.key(tag ? id.substring(1) : id), tag, required));
             }
 
-            var rawValues = getRawValues(valuesArray);
-            var tagKey = toTagKey(tagFilePath);
-            this.definitions.put(tagKey, new TagDefinition(tagKey, rawValues));
-        } catch (Exception exception) {
-            LOGGER.error("Failed to parse item tag {}", tagFilePath, exception);
+            definitions.put(key, entries);
+        } catch (IOException | RuntimeException exception) {
+            LOGGER.warn("Failed to read item tag {}", path, exception);
         }
-    }
-
-    private static @NotNull LinkedHashSet<String> getRawValues(JsonArray valuesArray) {
-        var rawValues = new LinkedHashSet<String>();
-
-        for (var valueElement : valuesArray) {
-            if (valueElement.isJsonPrimitive()) {
-                rawValues.add(valueElement.getAsString());
-            } else if (valueElement.isJsonObject()) {
-                var valueObject = valueElement.getAsJsonObject();
-
-                if (valueObject.has("id")) {
-                    rawValues.add(valueObject.get("id").getAsString());
-                }
-            }
-        }
-
-        return rawValues;
     }
 
     public Set<Material> materials(Key tagKey) {
-        return this.resolved.computeIfAbsent(tagKey, this::resolve);
+        return this.resolved.getOrDefault(tagKey, Set.of());
     }
 
-    private Set<Material> resolve(Key tagKey) {
-        var tagDefinition = this.definitions.get(tagKey);
-
-        if (tagDefinition == null) {
-            return Collections.emptySet();
+    private void resolve(Key key, Map<Key, List<Entry>> definitions, Set<Key> visited) {
+        if (!visited.add(key) || !definitions.containsKey(key)) {
+            return;
         }
 
-        var resolvedMaterials = new LinkedHashSet<Material>();
+        var materials = new LinkedHashSet<Material>();
 
-        for (var entry : tagDefinition.values()) {
-            if (entry.startsWith("#")) {
-                var childKey = Key.key(entry.substring(1));
-                resolvedMaterials.addAll(this.resolve(childKey));
-            } else {
-                var material = Material.fromKey(entry);
+        for (var entry : definitions.get(key)) {
+            if (entry.tag()) {
+                this.resolve(entry.key(), definitions, visited);
+                var nested = this.resolved.get(entry.key());
 
-                if (material == null) {
-                    LOGGER.warn("Unknown material {} referenced in tag {}", entry, tagKey);
+                if (nested != null) {
+                    materials.addAll(nested);
                     continue;
                 }
+            } else {
+                var material = Material.fromKey(entry.key());
 
-                resolvedMaterials.add(material);
+                if (material != null) {
+                    materials.add(material);
+                    continue;
+                }
+            }
+
+            if (entry.required()) {
+                LOGGER.warn("Ignoring item tag {} with missing or cyclic reference {}", key, entry.key());
+                return;
             }
         }
 
-        return Collections.unmodifiableSet(resolvedMaterials);
+        this.resolved.put(key, Collections.unmodifiableSet(materials));
     }
 
-    private record TagDefinition(Key tagKey, Set<String> values) {
-        TagDefinition(Key tagKey, Set<String> values) {
-            this.tagKey = tagKey;
-            this.values = Set.copyOf(values);
-        }
+    private record Entry(Key key, boolean tag, boolean required) {
     }
 }

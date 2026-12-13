@@ -58,8 +58,8 @@ public final class CraftingManager {
             return;
         }
 
-        try {
-            Files.walk(recipeDirectory)
+        try (var files = Files.walk(recipeDirectory)) {
+            files
                     .filter(Files::isRegularFile)
                     .filter(filePath -> filePath.toString().endsWith(".json"))
                     .sorted()
@@ -72,7 +72,7 @@ public final class CraftingManager {
     private void readRecipe(Path recipePath) {
         try (var reader = Files.newBufferedReader(recipePath)) {
             var recipeObject = JsonParser.parseReader(reader).getAsJsonObject();
-            var recipeType = recipeObject.get("type").getAsString();
+            var recipeType = Key.key(recipeObject.get("type").getAsString()).asString();
 
             switch (recipeType) {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
@@ -235,23 +235,20 @@ public final class CraftingManager {
         if (ingredientElement == null) {
             return null;
         }
-        if (ingredientElement.isJsonPrimitive()) {
+        if (ingredientElement.isJsonPrimitive() && ingredientElement.getAsJsonPrimitive().isString()) {
             return this.parseIngredientString(ingredientElement.getAsString());
-        } else if (ingredientElement.isJsonObject()) {
-            var ingredientObject = ingredientElement.getAsJsonObject();
-            if (ingredientObject.has("item")) {
-                return this.parseIngredientString(ingredientObject.get("item").getAsString());
-            } else if (ingredientObject.has("tag")) {
-                return this.parseIngredientString("#" + ingredientObject.get("tag").getAsString());
-            }
         } else if (ingredientElement.isJsonArray()) {
             var combinedMaterials = new LinkedHashSet<Material>();
 
             for (var child : ingredientElement.getAsJsonArray()) {
-                var nestedIngredient = this.parseIngredient(child);
+                if (!child.isJsonPrimitive() || !child.getAsJsonPrimitive().isString() || child.getAsString().startsWith("#")) {
+                    return null;
+                }
 
-                if (nestedIngredient != null) {
-                    combinedMaterials.addAll(nestedIngredient.getMaterials());
+                var material = Material.fromKey(Key.key(child.getAsString()));
+
+                if (material == null || material == Material.AIR || !combinedMaterials.add(material)) {
+                    return null;
                 }
             }
 
@@ -273,7 +270,7 @@ public final class CraftingManager {
             return Ingredient.ofTag(this.tagManager.materials(tagKey));
         }
 
-        var material = Material.fromKey(ingredientValue);
+        var material = Material.fromKey(Key.key(ingredientValue));
 
         if (material == null) {
             LOGGER.warn("Unknown ingredient {}, skipping recipe entry.", ingredientValue);

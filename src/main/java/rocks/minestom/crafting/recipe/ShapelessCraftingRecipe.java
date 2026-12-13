@@ -5,7 +5,6 @@ import net.minestom.server.item.ItemStack;
 import rocks.minestom.crafting.CraftingGrid;
 import rocks.minestom.crafting.Ingredient;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public final class ShapelessCraftingRecipe implements CraftingRecipe {
@@ -21,38 +20,39 @@ public final class ShapelessCraftingRecipe implements CraftingRecipe {
     public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
-        if (nonEmptySlots.size() != this.requiredIngredients.size()) {
+        if (nonEmptySlots.isEmpty() || nonEmptySlots.size() != this.requiredIngredients.size()) {
             return null;
         }
 
-        var remainingIngredients = new ArrayList<>(this.requiredIngredients);
+        var assignments = new ItemStack[this.requiredIngredients.size()];
         var usage = new Int2IntOpenHashMap();
         usage.defaultReturnValue(0);
 
         for (var gridSlot : nonEmptySlots) {
-            var slotItem = gridSlot.item();
-            var matchedIngredient = false;
-
-            for (var ingredientIndex = 0; ingredientIndex < remainingIngredients.size(); ingredientIndex++) {
-                var ingredient = remainingIngredients.get(ingredientIndex);
-
-                if (ingredient.matches(slotItem)) {
-                    remainingIngredients.remove(ingredientIndex);
-                    usage.addTo(gridSlot.slotIndex(), 1);
-                    matchedIngredient = true;
-                    break;
-                }
-            }
-
-            if (!matchedIngredient) {
+            if (!this.assign(gridSlot.item(), assignments, new boolean[assignments.length])) {
                 return null;
             }
-        }
 
-        if (!remainingIngredients.isEmpty()) {
-            return null;
+            usage.addTo(gridSlot.slotIndex(), 1);
         }
 
         return new CraftingRecipeMatch(this, this.resultStack, usage, craftingGrid);
+    }
+
+    private boolean assign(ItemStack item, ItemStack[] assignments, boolean[] visited) {
+        for (var index = 0; index < assignments.length; index++) {
+            if (visited[index] || !this.requiredIngredients.get(index).matches(item)) {
+                continue;
+            }
+
+            visited[index] = true;
+
+            if (assignments[index] == null || this.assign(assignments[index], assignments, visited)) {
+                assignments[index] = item;
+                return true;
+            }
+        }
+
+        return false;
     }
 }

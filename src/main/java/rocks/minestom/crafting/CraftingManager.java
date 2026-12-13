@@ -174,7 +174,7 @@ public final class CraftingManager {
         var ingredientArray = recipeObject.getAsJsonArray("ingredients");
         var resultElement = recipeObject.get("result");
 
-        if (ingredientArray == null || resultElement == null) {
+        if (ingredientArray == null || ingredientArray.isEmpty() || ingredientArray.size() > 9 || resultElement == null) {
             return;
         }
 
@@ -302,6 +302,10 @@ public final class CraftingManager {
     }
 
     public CraftingRecipeMatch match(CraftingGrid grid) {
+        if (grid.nonEmptySlots().isEmpty()) {
+            return null;
+        }
+
         for (var recipe : this.recipes) {
             var match = recipe.match(grid);
 

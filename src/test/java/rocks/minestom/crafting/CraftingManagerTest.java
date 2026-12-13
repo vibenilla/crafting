@@ -1,5 +1,6 @@
 package rocks.minestom.crafting;
 
+import net.kyori.adventure.text.Component;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 final class CraftingManagerTest {
@@ -32,21 +34,40 @@ final class CraftingManagerTest {
 
     @Test
     void decoratedPotRecipeTracksOrder() {
+        var backSherd = ItemStack.of(Material.ANGLER_POTTERY_SHERD).withCustomName(Component.text("Angler"));
+        var leftSherd = ItemStack.of(Material.BLADE_POTTERY_SHERD);
+        var rightSherd = ItemStack.of(Material.ARMS_UP_POTTERY_SHERD);
+        var frontSherd = ItemStack.of(Material.MOURNER_POTTERY_SHERD);
         var craftingGrid = createGrid(3, 3,
-                ItemStack.AIR, ItemStack.of(Material.ANGLER_POTTERY_SHERD), ItemStack.AIR,
-                ItemStack.of(Material.BLADE_POTTERY_SHERD), ItemStack.AIR, ItemStack.of(Material.ARMS_UP_POTTERY_SHERD),
-                ItemStack.AIR, ItemStack.of(Material.MOURNER_POTTERY_SHERD), ItemStack.AIR);
+                ItemStack.AIR, backSherd.withAmount(2), ItemStack.AIR,
+                leftSherd, ItemStack.AIR, rightSherd,
+                ItemStack.AIR, frontSherd, ItemStack.AIR);
 
         var recipeMatch = CRAFTING_MANAGER.match(craftingGrid);
         assertNotNull(recipeMatch);
         assertEquals(Material.DECORATED_POT, recipeMatch.result().material());
 
-        PotDecorations decorations = recipeMatch.result().get(DataComponents.POT_DECORATIONS);
-        assertNotNull(decorations);
-        assertEquals(Material.ANGLER_POTTERY_SHERD, decorations.back());
-        assertEquals(Material.BLADE_POTTERY_SHERD, decorations.left());
-        assertEquals(Material.ARMS_UP_POTTERY_SHERD, decorations.right());
-        assertEquals(Material.MOURNER_POTTERY_SHERD, decorations.front());
+        var decorations = recipeMatch.result().get(DataComponents.POT_DECORATIONS);
+        assertEquals(new PotDecorations(backSherd, leftSherd, rightSherd, frontSherd), decorations);
+    }
+
+    @Test
+    void decoratedPotsStackAfterSuccessiveCrafts() {
+        var bricks = ItemStack.of(Material.BRICK, 2);
+        var brick = ItemStack.of(Material.BRICK);
+        var firstCraft = CRAFTING_MANAGER.match(createGrid(3, 3,
+                ItemStack.AIR, bricks, ItemStack.AIR,
+                bricks, ItemStack.AIR, bricks,
+                ItemStack.AIR, bricks, ItemStack.AIR));
+        var secondCraft = CRAFTING_MANAGER.match(createGrid(3, 3,
+                ItemStack.AIR, brick, ItemStack.AIR,
+                brick, ItemStack.AIR, brick,
+                ItemStack.AIR, brick, ItemStack.AIR));
+
+        assertNotNull(firstCraft);
+        assertNotNull(secondCraft);
+        assertEquals(new PotDecorations(brick), firstCraft.result().get(DataComponents.POT_DECORATIONS));
+        assertTrue(firstCraft.result().isSimilar(secondCraft.result()));
     }
 
     private static Stream<Arguments> craftingData() {

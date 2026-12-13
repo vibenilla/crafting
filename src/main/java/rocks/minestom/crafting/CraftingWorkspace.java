@@ -77,8 +77,9 @@ public final class CraftingWorkspace {
     public void collect() {
         var playerInventory = this.owner.getInventory();
         var cursor = playerInventory.getCursorItem();
+        var limit = CraftingTransfer.limit(cursor);
 
-        if (cursor.isAir() || cursor.amount() >= cursor.maxStackSize()) {
+        if (!this.canInteract(this.owner) || cursor.isAir() || cursor.amount() >= limit) {
             return;
         }
 
@@ -89,14 +90,14 @@ public final class CraftingWorkspace {
                 var personal = this.inventory == playerInventory;
                 var count = personal ? 46 : this.gridSlots.length + 37;
 
-                for (var index = 1; index < count && cursor.amount() < cursor.maxStackSize(); index++) {
+                for (var index = 1; index < count && cursor.amount() < limit; index++) {
                     var input = index <= this.gridSlots.length;
                     var inventory = input ? this.inventory : playerInventory;
                     var slot = personal ? PlayerInventoryUtils.convertWindow0SlotToMinestomSlot(index)
                         : input ? index : CraftingTransfer.INVENTORY[index - this.gridSlots.length - 1];
                     var stack = inventory.getItemStack(slot);
 
-                    if (!stack.isSimilar(cursor) || pass == 0 && stack.amount() == stack.maxStackSize()) {
+                    if (!stack.isSimilar(cursor) || pass == 0 && stack.amount() == limit) {
                         continue;
                     }
 
@@ -104,7 +105,7 @@ public final class CraftingWorkspace {
                         continue;
                     }
 
-                    var amount = Math.min(stack.amount(), cursor.maxStackSize() - cursor.amount());
+                    var amount = Math.min(stack.amount(), limit - cursor.amount());
                     inventory.setItemStack(slot, stack.consume(amount));
                     cursor = cursor.withAmount(cursor.amount() + amount);
                 }
@@ -279,7 +280,7 @@ public final class CraftingWorkspace {
 
         if (click instanceof Click.Middle) {
             if (cursor.isAir() && this.owner.getGameMode() == GameMode.CREATIVE) {
-                storage.setCursorItem(match.recipe().finish(this.owner, preview.withAmount(preview.maxStackSize())));
+                storage.setCursorItem(match.recipe().finish(this.owner, preview.withAmount(CraftingTransfer.limit(preview))));
             }
 
             return false;
@@ -314,7 +315,7 @@ public final class CraftingWorkspace {
                 }
             }
 
-            if (!cursor.isAir() && (!cursor.isSimilar(preview) || cursor.amount() + preview.amount() > cursor.maxStackSize())) {
+            if (!cursor.isAir() && (!cursor.isSimilar(preview) || cursor.amount() + preview.amount() > CraftingTransfer.limit(cursor))) {
                 return false;
             }
         } else {

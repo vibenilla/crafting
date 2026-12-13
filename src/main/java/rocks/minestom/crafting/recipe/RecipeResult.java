@@ -11,6 +11,7 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.registry.RegistryTranscoder;
 import org.jspecify.annotations.Nullable;
+import rocks.minestom.crafting.CraftingBundle;
 
 import java.util.List;
 import java.util.Objects;
@@ -76,7 +77,7 @@ public record RecipeResult(@Nullable Material material, int count, DataComponent
             }
         }
 
-        return true;
+        return !stack.has(DataComponents.BUNDLE_CONTENTS) || CraftingBundle.validWeight(stack);
     }
 
     public ItemStack create() {

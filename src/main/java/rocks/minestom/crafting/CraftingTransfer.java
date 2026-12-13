@@ -1,5 +1,6 @@
 package rocks.minestom.crafting;
 
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
@@ -21,11 +22,15 @@ final class CraftingTransfer {
     private CraftingTransfer() {
     }
 
+    static int limit(ItemStack item) {
+        return Math.clamp(item.get(DataComponents.MAX_STACK_SIZE, 1), 1, 99);
+    }
+
     static boolean hasSpace(AbstractInventory inventory, int[] slots, ItemStack item) {
         for (var slot : slots) {
             var current = inventory.getItemStack(slot);
 
-            if (current.isAir() || current.isSimilar(item) && current.amount() < current.maxStackSize()) {
+            if (current.isAir() || current.isSimilar(item) && current.amount() < limit(current)) {
                 return true;
             }
         }
@@ -44,7 +49,7 @@ final class CraftingTransfer {
 
         for (var slot : slots) {
             if (inventory.getItemStack(slot).isAir()) {
-                var amount = Math.min(item.amount(), item.maxStackSize());
+                var amount = Math.min(item.amount(), limit(item));
                 inventory.setItemStack(slot, item.withAmount(amount));
                 item = item.consume(amount);
 
@@ -88,11 +93,11 @@ final class CraftingTransfer {
     private static ItemStack merge(AbstractInventory inventory, int slot, ItemStack item) {
         var current = inventory.getItemStack(slot);
 
-        if (item.isAir() || !current.isSimilar(item) || current.amount() >= current.maxStackSize()) {
+        if (item.isAir() || !current.isSimilar(item) || current.amount() >= limit(current)) {
             return item;
         }
 
-        var amount = Math.min(item.amount(), current.maxStackSize() - current.amount());
+        var amount = Math.min(item.amount(), limit(current) - current.amount());
         inventory.setItemStack(slot, current.withAmount(current.amount() + amount));
         return item.consume(amount);
     }

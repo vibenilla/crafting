@@ -40,7 +40,7 @@ final class RecipePlacement {
 
     private void account(ItemStack item) {
         if (this.usable(item)) {
-            this.available.merge(item.material(), Math.min(item.amount(), item.maxStackSize()), Integer::sum);
+            this.available.merge(item.material(), Math.min(item.amount(), CraftingTransfer.limit(item)), Integer::sum);
         }
     }
 
@@ -77,7 +77,7 @@ final class RecipePlacement {
             for (var index = 0; index < reserved.size(); index++) {
                 var other = reserved.get(index);
 
-                if (other.material() == item.material() && other.amount() + item.amount() <= other.maxStackSize()) {
+                if (other.material() == item.material() && other.amount() + item.amount() <= CraftingTransfer.limit(other)) {
                     reserved.set(index, other.withAmount(other.amount() + item.amount()));
                     room = true;
                     break;
@@ -97,7 +97,7 @@ final class RecipePlacement {
     }
 
     private boolean canMerge(ItemStack current, ItemStack item) {
-        return current.isSimilar(item) && current.amount() < current.maxStackSize();
+        return current.isSimilar(item) && current.amount() < CraftingTransfer.limit(current);
     }
 
     boolean place(CraftingManager manager, AbstractInventory inventory, boolean makeAll) {
@@ -122,7 +122,7 @@ final class RecipePlacement {
             for (var slot : this.grid.nonEmptySlots()) {
                 var item = slot.item();
 
-                if (Math.min(maximum, item.maxStackSize()) < item.amount() + 1) {
+                if (Math.min(maximum, CraftingTransfer.limit(item)) < item.amount() + 1) {
                     return false;
                 }
 
@@ -182,7 +182,7 @@ final class RecipePlacement {
                 continue;
             }
 
-            var count = Math.min(item.amount(), Math.min(amount, item.maxStackSize()) - placed.amount());
+            var count = Math.min(item.amount(), Math.min(amount, CraftingTransfer.limit(item)) - placed.amount());
             storage.setItemStack(slot, item.consume(count));
             placed = item.withAmount(placed.amount() + count);
         }

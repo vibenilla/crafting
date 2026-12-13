@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-final class CraftingBundle {
+public final class CraftingBundle {
     private static final BigInteger CAPACITY = capacity();
 
     private CraftingBundle() {
@@ -35,15 +35,38 @@ final class CraftingBundle {
     }
 
     static boolean fits(ItemStack bundle, ItemStack item) {
-        return !MaterialTags.SHULKER_BOXES.contains(Material.staticRegistry(), item.material())
-            && contentsWeight(bundle).add(weight(item)).compareTo(CAPACITY) <= 0;
+        if (MaterialTags.SHULKER_BOXES.contains(Material.staticRegistry(), item.material())) {
+            return false;
+        }
+
+        try {
+            return checked(contentsWeight(bundle).add(weight(item))).compareTo(CAPACITY) <= 0;
+        } catch (ArithmeticException exception) {
+            return false;
+        }
+    }
+
+    public static boolean validWeight(ItemStack bundle) {
+        try {
+            contentsWeight(bundle);
+            return true;
+        } catch (ArithmeticException exception) {
+            return false;
+        }
+    }
+
+    private static BigInteger checked(BigInteger weight) {
+        var divisor = CAPACITY.gcd(weight);
+        weight.divide(divisor).intValueExact();
+        CAPACITY.divide(divisor).intValueExact();
+        return weight;
     }
 
     private static BigInteger contentsWeight(ItemStack bundle) {
         var weight = BigInteger.ZERO;
 
         for (var item : bundle.get(DataComponents.BUNDLE_CONTENTS, List.of())) {
-            weight = weight.add(weight(item));
+            weight = checked(weight.add(weight(item)));
         }
 
         return weight;
@@ -53,19 +76,19 @@ final class CraftingBundle {
         var unit = CAPACITY;
 
         if (item.has(DataComponents.BUNDLE_CONTENTS)) {
-            unit = contentsWeight(item).add(CAPACITY.shiftRight(4));
+            unit = checked(contentsWeight(item).add(CAPACITY.shiftRight(4)));
         } else if (item.get(DataComponents.BEES, List.of()).isEmpty()) {
-            unit = CAPACITY.divide(BigInteger.valueOf(item.maxStackSize()));
+            unit = CAPACITY.divide(BigInteger.valueOf(CraftingTransfer.limit(item)));
         }
 
-        return unit.multiply(BigInteger.valueOf(item.amount()));
+        return checked(unit.multiply(BigInteger.valueOf(item.amount())));
     }
 
     static void insert(Player player, ItemStack bundle, ItemStack item) {
         var contents = new ArrayList<>(bundle.get(DataComponents.BUNDLE_CONTENTS, List.of()));
 
         for (var index = 0; index < contents.size(); index++) {
-            if (item.maxStackSize() > 1 && item.isSimilar(contents.get(index))) {
+            if (CraftingTransfer.limit(item) > 1 && item.isSimilar(contents.get(index))) {
                 item = item.withAmount(item.amount() + contents.remove(index).amount());
                 break;
             }

@@ -1,13 +1,18 @@
 package rocks.minestom.crafting;
 
-import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.item.ItemStack;
-import org.jetbrains.annotations.Nullable;
+import net.minestom.server.item.component.EnchantmentList;
+import net.minestom.server.item.enchant.EffectComponent;
+import net.minestom.server.utils.inventory.PlayerInventoryUtils;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.recipe.CraftingRecipeMatch;
 
 public final class CraftingWorkspace {
@@ -54,6 +59,71 @@ public final class CraftingWorkspace {
         return this.gridSlotSet.contains(slot);
     }
 
+    public boolean canInteract(Player player) {
+        return this.owner == player && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR
+            && !this.updatingGrid && !this.updatingResult
+            && (!(this.inventory instanceof CraftingTableInventory table) || table.isValid(player));
+    }
+
+    public void collect() {
+        var playerInventory = this.owner.getInventory();
+        var cursor = playerInventory.getCursorItem();
+
+        if (cursor.isAir() || cursor.amount() >= cursor.maxStackSize()) {
+            return;
+        }
+
+        this.updatingGrid = true;
+
+        try {
+            for (var pass = 0; pass < 2; pass++) {
+                var personal = this.inventory == playerInventory;
+                var count = personal ? 46 : this.gridSlots.length + 37;
+
+                for (var index = 1; index < count && cursor.amount() < cursor.maxStackSize(); index++) {
+                    var input = index <= this.gridSlots.length;
+                    var inventory = input ? this.inventory : playerInventory;
+                    var slot = personal ? PlayerInventoryUtils.convertWindow0SlotToMinestomSlot(index)
+                        : input ? index : CraftingTransfer.INVENTORY[index - this.gridSlots.length - 1];
+                    var stack = inventory.getItemStack(slot);
+
+                    if (!stack.isSimilar(cursor) || pass == 0 && stack.amount() == stack.maxStackSize()) {
+                        continue;
+                    }
+
+                    if (personal && index >= 5 && index < 9 && !this.canRemoveArmor(stack)) {
+                        continue;
+                    }
+
+                    var amount = Math.min(stack.amount(), cursor.maxStackSize() - cursor.amount());
+                    inventory.setItemStack(slot, stack.consume(amount));
+                    cursor = cursor.withAmount(cursor.amount() + amount);
+                }
+            }
+
+            playerInventory.setCursorItem(cursor);
+        } finally {
+            this.updatingGrid = false;
+            this.refresh();
+        }
+    }
+
+    private boolean canRemoveArmor(ItemStack stack) {
+        if (this.owner.getGameMode() == GameMode.CREATIVE) {
+            return true;
+        }
+
+        for (var key : stack.get(DataComponents.ENCHANTMENTS, EnchantmentList.EMPTY).enchantments().keySet()) {
+            var enchantment = MinecraftServer.getEnchantmentRegistry().get(key);
+
+            if (enchantment != null && enchantment.effects().has(EffectComponent.PREVENT_ARMOR_CHANGE)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public boolean isUpdatingGrid() {
         return this.updatingGrid;
     }
@@ -67,6 +137,10 @@ public final class CraftingWorkspace {
     }
 
     public void refresh() {
+        if (this.updatingGrid || this.updatingResult) {
+            return;
+        }
+
         var grid = this.createGrid();
         var recipeMatch = this.manager.match(grid);
         this.currentMatch = recipeMatch;
@@ -139,8 +213,12 @@ public final class CraftingWorkspace {
                 this.inventory.setItemStack(slotIndex, remainder);
             } else if (currentStack.isSimilar(remainder)) {
                 this.inventory.setItemStack(slotIndex, currentStack.withAmount(currentStack.amount() + remainder.amount()));
-            } else if (!player.getInventory().addItemStack(remainder)) {
-                player.dropItem(remainder);
+            } else {
+                var remaining = CraftingTransfer.store(player, remainder);
+
+                if (!remaining.isAir() && player.getGameMode() != GameMode.CREATIVE) {
+                    this.manager.returnItem(player, remaining, true);
+                }
             }
         }
     }
@@ -156,9 +234,29 @@ public final class CraftingWorkspace {
     }
 
     public void returnGridItems(Player player) {
+        this.clear(player, false, false);
+    }
+
+    void clear(Player player, boolean returnCursor, boolean dropOnly) {
+        if (player != this.owner || this.updatingGrid) {
+            return;
+        }
+
+        this.currentMatch = null;
         this.updatingGrid = true;
 
         try {
+            this.updateResult(ItemStack.AIR);
+
+            if (returnCursor) {
+                var cursor = player.getInventory().getCursorItem();
+                player.getInventory().setCursorItem(ItemStack.AIR);
+
+                if (!cursor.isAir()) {
+                    this.manager.returnItem(player, cursor, dropOnly);
+                }
+            }
+
             for (var slotIndex : this.gridSlots) {
                 var gridItem = this.inventory.getItemStack(slotIndex);
 
@@ -167,13 +265,8 @@ public final class CraftingWorkspace {
                 }
 
                 this.inventory.setItemStack(slotIndex, ItemStack.AIR);
-
-                if (!player.getInventory().addItemStack(gridItem)) {
-                    player.dropItem(gridItem);
-                }
+                this.manager.returnItem(player, gridItem, dropOnly);
             }
-
-            this.inventory.setItemStack(this.resultSlot, ItemStack.AIR);
         } finally {
             this.updatingGrid = false;
         }

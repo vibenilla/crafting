@@ -4,11 +4,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.Component;
+import net.minestom.server.coordinate.Point;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.EventListener;
+import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.Inventory;
-import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.FireworkExplosion.Shape;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +23,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiPredicate;
 
 public final class CraftingManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(CraftingManager.class);
@@ -27,7 +32,11 @@ public final class CraftingManager {
     private final ItemTagManager tagManager;
     private final CraftingMaps maps;
     private final List<CraftingRecipe> recipes = new ArrayList<>();
-    private final Map<AbstractInventory, CraftingWorkspace> workspaces = new IdentityHashMap<>();
+    private final Map<AbstractInventory, CraftingWorkspace> workspaces = Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<UUID, List<ItemStack>> pendingReturns = new ConcurrentHashMap<>();
+    private volatile BiPredicate<Player, ItemStack> dropHandler = CraftingTransfer::spawn;
+    private final EventListener<PlayerTickEvent> tickListener = EventListener.of(PlayerTickEvent.class, event -> this.tick(event.getPlayer()));
+    private final EventListener<PlayerRespawnEvent> respawnListener = EventListener.of(PlayerRespawnEvent.class, event -> this.reset(event.getPlayer(), true));
 
     public CraftingManager(Path dataDirectory) {
         this(dataDirectory, new CraftingMaps.Memory());
@@ -43,6 +52,36 @@ public final class CraftingManager {
 
     public CraftingMaps getMaps() {
         return this.maps;
+    }
+
+    public void setDropHandler(BiPredicate<Player, ItemStack> dropHandler) {
+        this.dropHandler = Objects.requireNonNull(dropHandler);
+    }
+
+    boolean drop(Player player, ItemStack item) {
+        return this.dropHandler.test(player, item);
+    }
+
+    void returnItem(Player player, ItemStack item, boolean dropOnly) {
+        var remaining = dropOnly ? item : CraftingTransfer.store(player, item);
+
+        if (!remaining.isAir() && !this.drop(player, remaining)) {
+            this.pendingReturns.computeIfAbsent(player.getUuid(), ignored -> new ArrayList<>()).add(remaining);
+        }
+    }
+
+    void restorePending(Player player) {
+        var items = this.pendingReturns.remove(player.getUuid());
+
+        if (items != null) {
+            for (var item : items) {
+                var remaining = CraftingTransfer.store(player, item);
+
+                if (!remaining.isAir()) {
+                    this.pendingReturns.computeIfAbsent(player.getUuid(), ignored -> new ArrayList<>()).add(remaining);
+                }
+            }
+        }
     }
 
     private void loadRecipes(Path recipeDirectory) {
@@ -343,27 +382,71 @@ public final class CraftingManager {
     public void registerPlayer(Player player) {
         var playerInventory = player.getInventory();
         var workspace = new CraftingWorkspace(this, player, playerInventory, 36, new int[] { 37, 38, 39, 40 }, 2, 2);
-        this.workspaces.put(playerInventory, workspace);
+
+        if (this.workspaces.putIfAbsent(playerInventory, workspace) != null) {
+            return;
+        }
+
+        player.eventNode().addListener(this.tickListener).addListener(this.respawnListener);
+        this.restorePending(player);
         workspace.refresh();
     }
 
     public void unregisterPlayer(Player player) {
+        player.eventNode().removeListener(this.tickListener).removeListener(this.respawnListener);
+        this.reset(player, true);
         this.workspaces.remove(player.getInventory());
     }
 
+    public void reset(Player player, boolean dropOnly) {
+        var table = this.workspace(player.getOpenInventory());
+
+        if (table != null) {
+            table.clear(player, true, dropOnly);
+            player.closeInventory();
+        }
+
+        var personal = this.workspace(player.getInventory());
+
+        if (personal != null) {
+            personal.clear(player, player.getOpenInventory() == null, dropOnly);
+        }
+    }
+
+    private void tick(Player player) {
+        if (player.getOpenInventory() instanceof CraftingTableInventory table && table.getWorkspace(this) != null && !table.isValid(player)) {
+            player.closeInventory();
+        }
+
+        this.restorePending(player);
+    }
+
     public Inventory openCraftingTable(Player player) {
-        var craftingInventory = new Inventory(InventoryType.CRAFTING, Component.translatable("container.crafting"));
-        var workspace = new CraftingWorkspace(this, player, craftingInventory, 0, new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 3, 3);
-        this.workspaces.put(craftingInventory, workspace);
-        workspace.refresh();
-        return craftingInventory;
+        return new CraftingTableInventory(this, player, null);
+    }
+
+    public boolean openCraftingTable(Player player, Point position) {
+        if (!CraftingTableInventory.inRange(player, position, 1.0)) {
+            return false;
+        }
+
+        var table = new CraftingTableInventory(this, player, position);
+        return player.openInventory(table) && player.getOpenInventory() == table;
     }
 
     public void unregisterInventory(AbstractInventory inventory) {
-        this.workspaces.remove(inventory);
+        var workspace = this.workspace(inventory);
+
+        if (workspace != null) {
+            workspace.clear(workspace.owner(), true, false);
+        }
     }
 
-    public @Nullable CraftingWorkspace workspace(AbstractInventory inventory) {
+    public @Nullable CraftingWorkspace workspace(@Nullable AbstractInventory inventory) {
+        if (inventory instanceof CraftingTableInventory table) {
+            return table.getWorkspace(this);
+        }
+
         return this.workspaces.get(inventory);
     }
 

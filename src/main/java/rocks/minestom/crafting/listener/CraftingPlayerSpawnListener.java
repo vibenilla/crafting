@@ -21,6 +21,8 @@ public final class CraftingPlayerSpawnListener implements EventListener<@NotNull
     public @NotNull Result run(@NotNull PlayerSpawnEvent event) {
         if (event.isFirstSpawn()) {
             this.craftingManager.registerPlayer(event.getPlayer());
+        } else {
+            this.craftingManager.reset(event.getPlayer(), false);
         }
 
         return Result.SUCCESS;

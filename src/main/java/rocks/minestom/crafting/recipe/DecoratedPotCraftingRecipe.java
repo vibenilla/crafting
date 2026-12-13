@@ -37,10 +37,10 @@ public final class DecoratedPotCraftingRecipe implements CraftingRecipe {
         }
 
         var decorations = new PotDecorations(
-                backShardSlot.item(),
-                leftShardSlot.item(),
-                rightShardSlot.item(),
-                frontShardSlot.item());
+                backShardSlot.item().withAmount(1),
+                leftShardSlot.item().withAmount(1),
+                rightShardSlot.item().withAmount(1),
+                frontShardSlot.item().withAmount(1));
 
         var usage = new Int2IntOpenHashMap();
         usage.defaultReturnValue(0);

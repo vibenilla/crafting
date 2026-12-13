@@ -2,6 +2,7 @@ package rocks.minestom.crafting.listener;
 
 import net.minestom.server.event.EventListener;
 import net.minestom.server.event.inventory.InventoryItemChangeEvent;
+import net.minestom.server.inventory.PlayerInventory;
 import org.jetbrains.annotations.NotNull;
 import rocks.minestom.crafting.CraftingManager;
 
@@ -29,6 +30,8 @@ public final class CraftingGridListener implements EventListener<InventoryItemCh
 
         if (workspace.isGridSlot(slotIndex) || slotIndex == workspace.resultSlot()) {
             workspace.refresh();
+        } else if (event.getInventory() instanceof PlayerInventory) {
+            this.craftingManager.inventoryChanged(workspace.owner(), event.getNewItem().material());
         }
 
         return Result.SUCCESS;

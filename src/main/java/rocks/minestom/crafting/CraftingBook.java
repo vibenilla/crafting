@@ -31,9 +31,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class CraftingBook {
-    private static final Tag<Set<Key>> KNOWN = Tag.String("vibenilla:crafting_recipes").list()
-        .<Set<Key>>map(names -> names.stream().map(Key::key).collect(Collectors.toUnmodifiableSet()),
-            keys -> keys.stream().map(Key::asString).toList()).defaultValue(Set.of());
+    private static final Tag<Set<Key>> KNOWN = keys("vibenilla:crafting_recipes");
+    private static final Tag<Set<Key>> DISCOVERED = keys("vibenilla:crafting_advancements");
 
     private final CraftingManager manager;
     private final Map<CraftingRecipe, Key> ids = new IdentityHashMap<>();
@@ -46,6 +45,11 @@ public final class CraftingBook {
 
     CraftingBook(CraftingManager manager) {
         this.manager = manager;
+    }
+
+    private static Tag<Set<Key>> keys(String name) {
+        return Tag.String(name).list().<Set<Key>>map(names -> names.stream().map(Key::key).collect(Collectors.toUnmodifiableSet()),
+            keys -> keys.stream().map(Key::asString).toList()).defaultValue(Set.of());
     }
 
     void add(Key id, CraftingRecipe recipe, JsonObject definition) {
@@ -131,6 +135,18 @@ public final class CraftingBook {
         return player.getTag(KNOWN);
     }
 
+    Set<Key> discovered(Player player) {
+        return player.getTag(DISCOVERED);
+    }
+
+    void discover(Player player, Set<Key> recipes) {
+        if (!recipes.isEmpty() && !this.discovered(player).containsAll(recipes)) {
+            var newRecipes = new HashSet<>(recipes);
+            newRecipes.removeAll(this.discovered(player));
+            this.unlock(player, newRecipes);
+        }
+    }
+
     public void setLimitedCrafting(Predicate<Player> limited) {
         this.limited = limited;
         this.manager.refreshWorkspaces();
@@ -147,6 +163,9 @@ public final class CraftingBook {
         }
 
         known.addAll(added);
+        var discoveries = new HashSet<>(this.discovered(player));
+        discoveries.addAll(added);
+        player.setTag(DISCOVERED, Set.copyOf(discoveries));
         player.setTag(KNOWN, Set.copyOf(known));
         this.send(player, added, true);
         this.manager.refresh(player);

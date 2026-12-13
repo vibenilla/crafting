@@ -32,6 +32,7 @@ public final class CraftingManager {
     private final ItemTagManager tagManager;
     private final CraftingMaps maps;
     private final CraftingBook book = new CraftingBook(this);
+    private final RecipeDiscovery discovery;
     private final List<CraftingRecipe> recipes = new ArrayList<>();
     private final Map<AbstractInventory, CraftingWorkspace> workspaces = Collections.synchronizedMap(new IdentityHashMap<>());
     private final Map<UUID, List<ItemStack>> pendingReturns = new ConcurrentHashMap<>();
@@ -48,6 +49,7 @@ public final class CraftingManager {
         var tagDirectory = dataDirectory.resolve("tags").resolve("item");
         this.tagManager = new ItemTagManager(tagDirectory);
         this.loadRecipes(dataDirectory.resolve("recipe"));
+        this.discovery = new RecipeDiscovery(this, dataDirectory.resolve("advancement").resolve("recipes"));
         LOGGER.info("Registered {} crafting recipes.", this.recipes.size());
     }
 
@@ -338,7 +340,7 @@ public final class CraftingManager {
         return Objects.requireNonNull(this.parseIngredient(object.get(name)), "Missing or invalid ingredient: " + name);
     }
 
-    private @Nullable Ingredient parseIngredient(@Nullable JsonElement ingredientElement) {
+    @Nullable Ingredient parseIngredient(@Nullable JsonElement ingredientElement) {
         if (ingredientElement == null) {
             return null;
         }
@@ -426,7 +428,12 @@ public final class CraftingManager {
         player.eventNode().addListener(this.tickListener).addListener(this.deathListener);
         this.book.register(player);
         this.restorePending(player);
+        this.discovery.inventory(player, Material.AIR, true);
         workspace.refresh();
+    }
+
+    public void inventoryChanged(Player player, Material changed) {
+        this.discovery.inventory(player, changed, false);
     }
 
     public void unregisterPlayer(Player player) {
@@ -477,6 +484,8 @@ public final class CraftingManager {
     }
 
     private void tick(Player player) {
+        this.discovery.tick(player);
+
         if (player.getOpenInventory() instanceof CraftingTableInventory table && table.getWorkspace(this) != null && !table.isValid(player)) {
             player.closeInventory();
         }

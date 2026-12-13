@@ -92,8 +92,7 @@ public final class BannerDuplicateCraftingRecipe implements CraftingRecipe {
                 }
             }
 
-            var useRemainder = slotItem.get(DataComponents.USE_REMAINDER);
-            remainders.add(useRemainder == null ? ItemStack.AIR : useRemainder);
+            remainders.add(CraftingRecipe.remainder(slotItem.material()));
         }
 
         return remainders;

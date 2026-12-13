@@ -2,12 +2,9 @@ package rocks.minestom.crafting.recipe;
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import rocks.minestom.crafting.CraftingGrid;
 
-import java.util.ArrayList;
-import java.util.List;
 
 public final class MapCloningCraftingRecipe implements CraftingRecipe {
 
@@ -51,16 +48,4 @@ public final class MapCloningCraftingRecipe implements CraftingRecipe {
         return new CraftingRecipeMatch(this, result, usage, craftingGrid);
     }
 
-    @Override
-    public List<ItemStack> getRemainingItems(CraftingGrid craftingGrid) {
-        var remainders = new ArrayList<ItemStack>(craftingGrid.size());
-
-        for (var gridSlot : craftingGrid.slots()) {
-            var slotItem = gridSlot.item();
-            var useRemainder = slotItem.get(DataComponents.USE_REMAINDER);
-            remainders.add(useRemainder == null ? ItemStack.AIR : useRemainder);
-        }
-
-        return remainders;
-    }
 }

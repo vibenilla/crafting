@@ -8,12 +8,18 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.component.EnchantmentList;
 import net.minestom.server.item.enchant.EffectComponent;
+import net.minestom.server.statistic.PlayerStatistic;
+import net.minestom.server.statistic.StatisticCategory;
+import net.minestom.server.statistic.StatisticType;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.recipe.CraftingRecipeMatch;
+
+import java.util.Arrays;
 
 public final class CraftingWorkspace {
     private final CraftingManager manager;
@@ -160,24 +166,162 @@ public final class CraftingWorkspace {
         return new CraftingGrid(this.gridWidth, this.gridHeight, slots);
     }
 
-    public void craft(Player player) {
-        var recipeMatch = this.currentMatch;
+    public void shift(AbstractInventory source, int slot) {
+        var storage = this.owner.getInventory();
+        var stack = source.getItemStack(slot);
 
-        if (recipeMatch == null) {
+        if (stack.isAir() || !this.canInteract(this.owner)) {
             return;
         }
 
-        this.currentMatch = null;
         this.updatingGrid = true;
 
         try {
-            this.consumeInputs(recipeMatch);
-            this.handleRemainders(player, recipeMatch);
+            if (source == this.inventory && this.isGridSlot(slot)) {
+                stack = CraftingTransfer.insert(storage, CraftingTransfer.INVENTORY, stack);
+            } else if (source == storage && this.inventory != storage && slot >= 0 && slot < 36) {
+                stack = CraftingTransfer.insert(this.inventory, this.gridSlots, stack);
+
+                if (!stack.isAir()) {
+                    stack = CraftingTransfer.insert(storage, slot < 9 ? CraftingTransfer.MAIN : CraftingTransfer.HOTBAR, stack);
+                }
+            }
+
+            source.setItemStack(slot, stack);
         } finally {
             this.updatingGrid = false;
+            this.refresh();
+        }
+    }
+
+    public void craft(Player player) {
+        if (this.canInteract(player)) {
+            this.take(new Click.Left(this.resultSlot));
+        }
+    }
+
+    public void take(Click click) {
+        if (!this.canInteract(this.owner) || click.slot() != this.resultSlot || this.currentMatch == null) {
+            return;
         }
 
-        this.refresh();
+        var first = this.currentMatch.result().material();
+        var repeat = click instanceof Click.LeftShift || click instanceof Click.RightShift || click instanceof Click.DropSlot drop && drop.all();
+
+        while (true) {
+            var match = this.currentMatch;
+
+            if (match == null || match.result().material() != first || !this.canInteract(this.owner)
+                || !this.inventory.getItemStack(this.resultSlot).equals(match.result())
+                || !Arrays.equals(this.createGrid().slots(), match.grid().slots())) {
+                this.refresh();
+                return;
+            }
+
+            this.updatingGrid = true;
+
+            try {
+                if (!this.deliver(click, match)) {
+                    return;
+                }
+
+                this.currentMatch = null;
+                this.consumeInputs(match);
+                this.handleRemainders(this.owner, match);
+            } finally {
+                this.updatingGrid = false;
+            }
+
+            this.refresh();
+
+            if (!repeat || this.currentMatch == null || Arrays.equals(this.currentMatch.grid().slots(), match.grid().slots())) {
+                return;
+            }
+        }
+    }
+
+    private boolean deliver(Click click, CraftingRecipeMatch match) {
+        var storage = this.owner.getInventory();
+        var cursor = storage.getCursorItem();
+        var preview = match.result();
+        var destination = switch (click) {
+            case Click.HotbarSwap swap -> swap.hotbarSlot();
+            case Click.OffhandSwap ignored -> PlayerInventoryUtils.OFFHAND_SLOT;
+            default -> -1;
+        };
+        var shift = click instanceof Click.LeftShift || click instanceof Click.RightShift;
+
+        if (click instanceof Click.Middle) {
+            if (cursor.isAir() && this.owner.getGameMode() == GameMode.CREATIVE) {
+                storage.setCursorItem(match.recipe().finish(this.owner, preview.withAmount(preview.maxStackSize())));
+            }
+
+            return false;
+        }
+
+        if (shift) {
+            if (!CraftingTransfer.hasSpace(storage, CraftingTransfer.OUTPUT, preview)) {
+                return false;
+            }
+        } else if (destination >= 0) {
+            if (!storage.getItemStack(destination).isAir()) {
+                return false;
+            }
+        } else if (click instanceof Click.DropSlot) {
+            if (!cursor.isAir()) {
+                return false;
+            }
+        } else if (click instanceof Click.Left || click instanceof Click.Right) {
+            if (!cursor.isAir() && (!cursor.isSimilar(preview) || cursor.amount() + preview.amount() > cursor.maxStackSize())) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        var output = match.recipe().finish(this.owner, preview);
+
+        if (output.isAir()) {
+            return false;
+        }
+
+        var crafted = output.amount();
+
+        if (shift) {
+            var overflow = CraftingTransfer.insert(storage, CraftingTransfer.OUTPUT, output);
+            crafted -= overflow.amount();
+
+            if (crafted == 0) {
+                return false;
+            }
+
+            if (!overflow.isAir()) {
+                this.manager.returnItem(this.owner, overflow, true);
+            }
+        } else if (destination >= 0) {
+            storage.setItemStack(destination, output);
+        } else if (click instanceof Click.DropSlot drop) {
+            if (!this.manager.drop(this.owner, output)) {
+                return false;
+            }
+
+            this.owner.getStatisticValueMap().merge(new PlayerStatistic(StatisticCategory.DROPPED, output.material().id()), crafted, Integer::sum);
+            this.owner.getStatisticValueMap().merge(new PlayerStatistic(StatisticType.DROP), 1, Integer::sum);
+            crafted = drop.all() ? crafted : 1;
+        } else {
+            if (!cursor.isAir() && !cursor.isSimilar(output)) {
+                return false;
+            }
+
+            storage.setCursorItem(output.withAmount(cursor.amount() + crafted));
+
+            if (cursor.isAir() && click instanceof Click.Right) {
+                crafted = (crafted + 1) / 2;
+            }
+        }
+
+        this.owner.getStatisticValueMap().merge(new PlayerStatistic(StatisticCategory.CRAFTED, output.material().id()), crafted, Integer::sum);
+        return true;
     }
 
     private void consumeInputs(CraftingRecipeMatch recipeMatch) {

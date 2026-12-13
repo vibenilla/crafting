@@ -434,7 +434,7 @@ public final class CraftingManager {
         this.reset(player, true);
 
         if (this.workspaces.remove(player.getInventory()) != null) {
-            this.book.unregister();
+            this.book.unregister(player);
         }
     }
 

@@ -5,6 +5,10 @@ import net.kyori.adventure.key.Key;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.EventListener;
+import net.minestom.server.event.player.PlayerPacketEvent;
+import net.minestom.server.network.packet.client.play.ClientPlaceRecipePacket;
+import net.minestom.server.network.packet.server.play.PlaceGhostRecipePacket;
 import net.minestom.server.network.packet.server.play.RecipeBookAddPacket;
 import net.minestom.server.network.packet.server.play.RecipeBookRemovePacket;
 import net.minestom.server.recipe.RecipeBookCategory;
@@ -36,6 +40,7 @@ public final class CraftingBook {
     private final Map<Key, BookRecipe> entries = new LinkedHashMap<>();
     private final Map<RecipeDisplay, BookRecipe> displays = new IdentityHashMap<>();
     private final Map<String, Integer> groups = new HashMap<>();
+    private final EventListener<PlayerPacketEvent> placement = EventListener.of(PlayerPacketEvent.class, this::place);
     private volatile Predicate<Player> limited = player -> false;
     private int users;
 
@@ -75,12 +80,42 @@ public final class CraftingBook {
             }
         }
 
+        player.eventNode().addListener(this.placement);
         this.send(player, this.known(player), false);
     }
 
-    synchronized void unregister() {
+    synchronized void unregister(Player player) {
+        player.eventNode().removeListener(this.placement);
+
         if (--this.users == 0) {
             this.entries.values().forEach(MinecraftServer.getRecipeManager()::removeRecipe);
+        }
+    }
+
+    private void place(PlayerPacketEvent event) {
+        if (event.isCancelled() || !(event.getPacket() instanceof ClientPlaceRecipePacket packet)) {
+            return;
+        }
+
+        var player = event.getPlayer();
+        var display = MinecraftServer.getRecipeManager().getRecipeDisplay(packet.recipeDisplayId(), player);
+        var entry = this.displays.get(display);
+
+        if (entry == null) {
+            return;
+        }
+
+        event.setCancelled(true);
+        var open = player.getOpenInventory();
+        var inventory = open == null ? player.getInventory() : open;
+        var workspace = this.manager.workspace(inventory);
+
+        if (workspace == null || inventory.getWindowId() != packet.windowId() || !workspace.canInteract(player)) {
+            return;
+        }
+
+        if (workspace.place(entry, packet.makeAll())) {
+            player.sendPacket(new PlaceGhostRecipePacket(packet.windowId(), display));
         }
     }
 

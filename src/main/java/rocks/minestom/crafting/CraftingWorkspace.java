@@ -17,6 +17,7 @@ import net.minestom.server.statistic.StatisticCategory;
 import net.minestom.server.statistic.StatisticType;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 import org.jspecify.annotations.Nullable;
+import rocks.minestom.crafting.recipe.BookRecipe;
 import rocks.minestom.crafting.recipe.CraftingRecipe;
 import rocks.minestom.crafting.recipe.CraftingRecipeMatch;
 
@@ -175,6 +176,17 @@ public final class CraftingWorkspace {
         }
 
         return new CraftingGrid(this.gridWidth, this.gridHeight, slots);
+    }
+
+    boolean place(BookRecipe recipe, boolean makeAll) {
+        this.updatingGrid = true;
+
+        try {
+            return new RecipePlacement(this.owner, this.createGrid(), recipe).place(this.manager, this.inventory, makeAll);
+        } finally {
+            this.updatingGrid = false;
+            this.refresh(this.inventory instanceof CraftingTableInventory ? recipe.recipe() : null);
+        }
     }
 
     public void shift(AbstractInventory source, int slot) {

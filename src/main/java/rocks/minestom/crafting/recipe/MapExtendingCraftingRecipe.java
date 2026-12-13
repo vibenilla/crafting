@@ -29,7 +29,7 @@ public record MapExtendingCraftingRecipe(Ingredient map, Ingredient material, Re
         var source = ItemStack.AIR;
 
         for (var index = 0; index < grid.size(); index++) {
-            var item = grid.slots()[index].item();
+            var item = grid.slot(index % 3, index / 3).item();
             var ingredient = index == 4 ? this.map : this.material;
 
             if (!ingredient.matches(item)) {

@@ -22,7 +22,7 @@ public record TippedArrowCraftingRecipe(Ingredient source, Ingredient material, 
         for (var index = 0; index < grid.size(); index++) {
             var ingredient = index == 4 ? this.source : this.material;
 
-            if (!ingredient.matches(grid.slots()[index].item())) {
+            if (!ingredient.matches(grid.slot(index % 3, index / 3).item())) {
                 return null;
             }
         }

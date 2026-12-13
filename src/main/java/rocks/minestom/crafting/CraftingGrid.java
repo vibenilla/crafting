@@ -9,11 +9,23 @@ public final class CraftingGrid {
     private final int width;
     private final int height;
     private final CraftingGridSlot[] slots;
+    private final List<CraftingGridSlot> nonEmpty;
+    private final TrimmedGrid trimmed;
 
     CraftingGrid(int width, int height, CraftingGridSlot[] slots) {
         this.width = width;
         this.height = height;
-        this.slots = slots;
+        this.slots = slots.clone();
+        var occupied = new ArrayList<CraftingGridSlot>();
+
+        for (var slot : slots) {
+            if (!slot.item().isAir()) {
+                occupied.add(slot);
+            }
+        }
+
+        this.nonEmpty = List.copyOf(occupied);
+        this.trimmed = this.trim();
     }
 
     public int width() {
@@ -33,22 +45,18 @@ public final class CraftingGrid {
     }
 
     public CraftingGridSlot[] slots() {
-        return this.slots;
+        return this.slots.clone();
     }
 
     public List<CraftingGridSlot> nonEmptySlots() {
-        var nonEmptySlots = new ArrayList<CraftingGridSlot>();
-
-        for (var gridSlot : this.slots) {
-            if (!gridSlot.item().isAir()) {
-                nonEmptySlots.add(gridSlot);
-            }
-        }
-
-        return nonEmptySlots;
+        return this.nonEmpty;
     }
 
     public TrimmedGrid trimmed() {
+        return this.trimmed;
+    }
+
+    private TrimmedGrid trim() {
         var minColumnIndex = this.width;
         var minRowIndex = this.height;
         var maxColumnIndex = -1;
@@ -91,6 +99,10 @@ public final class CraftingGrid {
     }
 
     public record TrimmedGrid(int width, int height, int offsetX, int offsetY, CraftingGridSlot[] slots, int ingredientCount) {
+        public CraftingGridSlot[] slots() {
+            return this.slots.clone();
+        }
+
         public ItemStack item(int columnIndex, int rowIndex) {
             return this.slots[columnIndex + rowIndex * this.width].item();
         }

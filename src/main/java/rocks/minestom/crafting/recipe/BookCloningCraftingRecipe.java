@@ -70,8 +70,10 @@ public record BookCloningCraftingRecipe(Ingredient source, Ingredient material, 
     public List<ItemStack> getRemainingItems(CraftingGrid craftingGrid) {
         var remainders = new ArrayList<>(Collections.nCopies(craftingGrid.size(), ItemStack.AIR));
 
-        for (var index = 0; index < craftingGrid.size(); index++) {
-            var slotItem = craftingGrid.slots()[index].item();
+        var slots = craftingGrid.slots();
+
+        for (var index = 0; index < slots.length; index++) {
+            var slotItem = slots[index].item();
             var remainder = CraftingRecipe.remainder(slotItem.material());
 
             if (!remainder.isAir()) {

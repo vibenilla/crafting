@@ -4,13 +4,15 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
+import rocks.minestom.crafting.Ingredient;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-public final class BannerDuplicateCraftingRecipe implements CraftingRecipe {
+public record BannerDuplicateCraftingRecipe(Ingredient banner, RecipeResult result) implements CraftingRecipe {
     private static final Set<Material> BANNER_MATERIALS = Set.of(
             Material.WHITE_BANNER, Material.ORANGE_BANNER, Material.MAGENTA_BANNER, Material.LIGHT_BLUE_BANNER,
             Material.YELLOW_BANNER, Material.LIME_BANNER, Material.PINK_BANNER, Material.GRAY_BANNER,
@@ -18,8 +20,12 @@ public final class BannerDuplicateCraftingRecipe implements CraftingRecipe {
             Material.BROWN_BANNER, Material.GREEN_BANNER, Material.RED_BANNER, Material.BLACK_BANNER
     );
 
+    public BannerDuplicateCraftingRecipe() {
+        this(Ingredient.ofTag(BANNER_MATERIALS), RecipeResult.KEEP_INPUT);
+    }
+
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
         if (nonEmptySlots.size() != 2) {
@@ -33,7 +39,7 @@ public final class BannerDuplicateCraftingRecipe implements CraftingRecipe {
         for (var gridSlot : nonEmptySlots) {
             var item = gridSlot.item();
 
-            if (!BANNER_MATERIALS.contains(item.material())) {
+            if (!this.banner.matches(item) || !BANNER_MATERIALS.contains(item.material())) {
                 return null;
             }
 
@@ -72,9 +78,9 @@ public final class BannerDuplicateCraftingRecipe implements CraftingRecipe {
         usage.addTo(patternedBannerSlot.slotIndex(), 1);
         usage.addTo(blankBannerSlot.slotIndex(), 1);
 
-        var result = patternedBannerSlot.item().withAmount(1);
+        var result = this.result.apply(patternedBannerSlot.item());
 
-        return new CraftingRecipeMatch(this, result, usage, craftingGrid);
+        return result.isAir() ? null : new CraftingRecipeMatch(this, result, usage, craftingGrid);
     }
 
     @Override

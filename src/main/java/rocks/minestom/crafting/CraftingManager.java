@@ -37,11 +37,7 @@ public final class CraftingManager {
     }
 
     private void registerSpecialRecipes() {
-        this.recipes.add(new DecoratedPotCraftingRecipe(this.tagManager));
-        this.recipes.add(new BannerDuplicateCraftingRecipe());
         this.recipes.add(new MapExtendingCraftingRecipe());
-        this.recipes.add(new RepairItemCraftingRecipe());
-        this.recipes.add(new ShieldDecorationCraftingRecipe());
     }
 
     private void loadRecipes(Path recipeDirectory) {
@@ -70,6 +66,14 @@ public final class CraftingManager {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
                 case "minecraft:crafting_shapeless" -> this.loadShapeless(recipeObject);
                 case "minecraft:crafting_transmute" -> this.loadTransmute(recipeObject);
+                case "minecraft:crafting_special_repairitem" -> this.recipes.add(new RepairItemCraftingRecipe());
+                case "minecraft:crafting_decorated_pot" -> this.recipes.add(new DecoratedPotCraftingRecipe(
+                    this.ingredient(recipeObject, "back"), this.ingredient(recipeObject, "left"), this.ingredient(recipeObject, "right"),
+                    this.ingredient(recipeObject, "front"), RecipeResult.read(recipeObject.get("result"), false)));
+                case "minecraft:crafting_special_bannerduplicate" -> this.recipes.add(new BannerDuplicateCraftingRecipe(
+                    this.ingredient(recipeObject, "banner"), RecipeResult.read(recipeObject.get("result"), false)));
+                case "minecraft:crafting_special_shielddecoration" -> this.recipes.add(new ShieldDecorationCraftingRecipe(
+                    this.ingredient(recipeObject, "target"), this.ingredient(recipeObject, "banner"), RecipeResult.read(recipeObject.get("result"), false)));
                 case "minecraft:crafting_special_firework_rocket" -> this.recipes.add(new FireworkRocketCraftingRecipe(
                     this.ingredient(recipeObject, "shell"), this.ingredient(recipeObject, "fuel"), this.ingredient(recipeObject, "star"),
                     RecipeResult.read(recipeObject.get("result"), false)));

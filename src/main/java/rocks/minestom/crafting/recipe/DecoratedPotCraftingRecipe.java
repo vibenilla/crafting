@@ -1,24 +1,27 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.PotDecorations;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 import rocks.minestom.crafting.Ingredient;
 import rocks.minestom.crafting.ItemTagManager;
 
-public final class DecoratedPotCraftingRecipe implements CraftingRecipe {
-    private final Ingredient shardIngredient;
-
+public record DecoratedPotCraftingRecipe(Ingredient back, Ingredient left, Ingredient right, Ingredient front,
+                                         RecipeResult result) implements CraftingRecipe {
     public DecoratedPotCraftingRecipe(ItemTagManager tagManager) {
-        this.shardIngredient = Ingredient.ofTag(tagManager.materials(Key.key("minecraft:decorated_pot_ingredients")));
+        this(Ingredient.ofTag(tagManager.materials(Key.key("minecraft:decorated_pot_ingredients"))));
+    }
+
+    private DecoratedPotCraftingRecipe(Ingredient ingredient) {
+        this(ingredient, ingredient, ingredient, ingredient, new RecipeResult(Material.DECORATED_POT));
     }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         if (craftingGrid.width() != 3 || craftingGrid.height() != 3) {
             return null;
         }
@@ -32,7 +35,8 @@ public final class DecoratedPotCraftingRecipe implements CraftingRecipe {
         var rightShardSlot = craftingGrid.slot(2, 1);
         var frontShardSlot = craftingGrid.slot(1, 2);
 
-        if (!this.matchesShard(backShardSlot.item()) || !this.matchesShard(leftShardSlot.item()) || !this.matchesShard(rightShardSlot.item()) || !this.matchesShard(frontShardSlot.item())) {
+        if (this.back == null || !this.back.matches(backShardSlot.item()) || !this.left.matches(leftShardSlot.item())
+            || !this.right.matches(rightShardSlot.item()) || !this.front.matches(frontShardSlot.item())) {
             return null;
         }
 
@@ -42,20 +46,7 @@ public final class DecoratedPotCraftingRecipe implements CraftingRecipe {
                 rightShardSlot.item().withAmount(1),
                 frontShardSlot.item().withAmount(1));
 
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
-        usage.addTo(backShardSlot.slotIndex(), 1);
-        usage.addTo(leftShardSlot.slotIndex(), 1);
-        usage.addTo(rightShardSlot.slotIndex(), 1);
-        usage.addTo(frontShardSlot.slotIndex(), 1);
-
-        return new CraftingRecipeMatch(
-                this,
-                ItemStack.of(Material.DECORATED_POT).with(DataComponents.POT_DECORATIONS, decorations),
-                usage, craftingGrid);
-    }
-
-    private boolean matchesShard(ItemStack shardCandidate) {
-        return this.shardIngredient != null && this.shardIngredient.matches(shardCandidate);
+        var output = ItemStack.of(this.result.material()).with(DataComponents.POT_DECORATIONS, decorations);
+        return CraftingRecipeMatch.create(this, this.result.apply(output), craftingGrid);
     }
 }

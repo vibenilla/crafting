@@ -4,11 +4,13 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.color.DyeColor;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.Material;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
+import rocks.minestom.crafting.Ingredient;
 
 import java.util.Map;
 
-public final class ShieldDecorationCraftingRecipe implements CraftingRecipe {
+public record ShieldDecorationCraftingRecipe(Ingredient target, Ingredient banner, RecipeResult result) implements CraftingRecipe {
     private static final Map<Material, DyeColor> BANNER_COLORS = Map.ofEntries(
             Map.entry(Material.WHITE_BANNER, DyeColor.WHITE),
             Map.entry(Material.ORANGE_BANNER, DyeColor.ORANGE),
@@ -28,8 +30,12 @@ public final class ShieldDecorationCraftingRecipe implements CraftingRecipe {
             Map.entry(Material.BLACK_BANNER, DyeColor.BLACK)
     );
 
+    public ShieldDecorationCraftingRecipe() {
+        this(Ingredient.ofMaterial(Material.SHIELD), Ingredient.ofTag(BANNER_COLORS.keySet()), new RecipeResult(Material.SHIELD));
+    }
+
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
         if (nonEmptySlots.size() != 2) {
@@ -42,7 +48,7 @@ public final class ShieldDecorationCraftingRecipe implements CraftingRecipe {
         for (var gridSlot : nonEmptySlots) {
             var item = gridSlot.item();
 
-            if (item.material() == Material.SHIELD) {
+            if (this.target.matches(item) && !(this.banner.matches(item) && BANNER_COLORS.containsKey(item.material()))) {
                 if (shieldSlot != null) {
                     return null;
                 }
@@ -53,7 +59,7 @@ public final class ShieldDecorationCraftingRecipe implements CraftingRecipe {
                 }
 
                 shieldSlot = gridSlot;
-            } else if (BANNER_COLORS.containsKey(item.material())) {
+            } else if (this.banner.matches(item) && BANNER_COLORS.containsKey(item.material())) {
                 if (bannerSlot != null) {
                     return null;
                 }
@@ -76,15 +82,14 @@ public final class ShieldDecorationCraftingRecipe implements CraftingRecipe {
         var bannerPatterns = bannerItem.get(DataComponents.BANNER_PATTERNS);
         var bannerColor = BANNER_COLORS.get(bannerItem.material());
 
-        var result = shieldSlot.item().withAmount(1);
+        var result = this.result.apply(shieldSlot.item());
 
-        if (bannerPatterns != null) {
-            result = result.with(DataComponents.BANNER_PATTERNS, bannerPatterns);
+        if (result.isAir()) {
+            return null;
         }
 
-        if (bannerColor != null) {
-            result = result.with(DataComponents.BASE_COLOR, bannerColor);
-        }
+        result = bannerPatterns == null ? result.without(DataComponents.BANNER_PATTERNS) : result.with(DataComponents.BANNER_PATTERNS, bannerPatterns);
+        result = result.with(DataComponents.BASE_COLOR, bannerColor);
 
         return new CraftingRecipeMatch(this, result, usage, craftingGrid);
     }

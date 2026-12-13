@@ -94,37 +94,59 @@ public final class CraftingManager {
         }
 
         var symbolIngredients = new LinkedHashMap<Character, Ingredient>();
+
         for (var entry : keyObject.entrySet()) {
-            if (entry.getKey().length() != 1) {
-                continue;
+            if (entry.getKey().length() != 1 || entry.getKey().equals(" ")) {
+                return;
             }
 
             var ingredient = this.parseIngredient(entry.getValue());
 
-            if (ingredient != null) {
-                symbolIngredients.put(entry.getKey().charAt(0), ingredient);
-            }
-        }
-
-        var patternRows = new ArrayList<String>();
-        var patternWidth = -1;
-
-        for (var element : patternArray) {
-            var patternRow = element.getAsString();
-
-            if (patternWidth == -1) {
-                patternWidth = patternRow.length();
-            } else if (patternWidth != patternRow.length()) {
+            if (ingredient == null) {
                 return;
             }
 
-            patternRows.add(patternRow);
+            symbolIngredients.put(entry.getKey().charAt(0), ingredient);
         }
 
-        var patternIngredients = new Ingredient[patternWidth * patternRows.size()];
+        if (patternArray.isEmpty() || patternArray.size() > 3) {
+            return;
+        }
 
-        for (var rowIndex = 0; rowIndex < patternRows.size(); rowIndex++) {
-            var patternRow = patternRows.get(rowIndex);
+        var rawWidth = patternArray.get(0).getAsString().length();
+        var left = rawWidth;
+        var right = -1;
+        var top = patternArray.size();
+        var bottom = -1;
+
+        for (var row = 0; row < patternArray.size(); row++) {
+            var patternRow = patternArray.get(row).getAsString();
+
+            if (rawWidth > 3 || patternRow.length() != rawWidth) {
+                return;
+            }
+
+            for (var column = 0; column < rawWidth; column++) {
+                if (patternRow.charAt(column) != ' ') {
+                    left = Math.min(left, column);
+                    right = Math.max(right, column);
+                    top = Math.min(top, row);
+                    bottom = row;
+                }
+            }
+        }
+
+        if (right < left) {
+            return;
+        }
+
+        var patternWidth = right - left + 1;
+        var patternHeight = bottom - top + 1;
+        var patternIngredients = new Ingredient[patternWidth * patternHeight];
+        var unusedSymbols = new HashSet<>(symbolIngredients.keySet());
+
+        for (var rowIndex = 0; rowIndex < patternHeight; rowIndex++) {
+            var patternRow = patternArray.get(top + rowIndex).getAsString().substring(left, right + 1);
 
             for (var columnIndex = 0; columnIndex < patternRow.length(); columnIndex++) {
                 var patternSymbol = patternRow.charAt(columnIndex);
@@ -134,17 +156,18 @@ public final class CraftingManager {
                     return;
                 }
 
+                unusedSymbols.remove(patternSymbol);
                 patternIngredients[columnIndex + rowIndex * patternWidth] = ingredient;
             }
         }
 
         var resultStack = this.readResult(resultElement, "shaped");
 
-        if (resultStack.isAir()) {
+        if (!unusedSymbols.isEmpty() || resultStack.isAir()) {
             return;
         }
 
-        this.recipes.add(new ShapedCraftingRecipe(patternWidth, patternRows.size(), patternIngredients, resultStack));
+        this.recipes.add(new ShapedCraftingRecipe(patternWidth, patternHeight, patternIngredients, resultStack));
     }
 
     private void loadShapeless(JsonObject recipeObject) {

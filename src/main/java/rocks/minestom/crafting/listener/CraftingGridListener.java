@@ -27,15 +27,7 @@ public final class CraftingGridListener implements EventListener<InventoryItemCh
 
         var slotIndex = event.getSlot();
 
-        if (slotIndex == workspace.resultSlot()) {
-            if (!workspace.isUpdatingResult() && event.getNewItem().isAir() && !event.getPreviousItem().isAir()) {
-                workspace.craft(workspace.owner());
-            }
-
-            return Result.SUCCESS;
-        }
-
-        if (workspace.isGridSlot(slotIndex) && !workspace.isUpdatingGrid()) {
+        if (workspace.isGridSlot(slotIndex) || slotIndex == workspace.resultSlot()) {
             workspace.refresh();
         }
 

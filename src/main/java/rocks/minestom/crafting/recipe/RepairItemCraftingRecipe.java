@@ -7,12 +7,13 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.EnchantmentList;
 import net.minestom.server.item.enchant.EnchantmentTags;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 
 public final class RepairItemCraftingRecipe implements CraftingRecipe {
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
         if (nonEmptySlots.size() != 2) {

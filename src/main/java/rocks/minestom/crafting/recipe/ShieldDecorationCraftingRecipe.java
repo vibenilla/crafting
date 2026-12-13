@@ -1,8 +1,8 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.color.DyeColor;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
@@ -42,47 +42,38 @@ public record ShieldDecorationCraftingRecipe(Ingredient target, Ingredient banne
             return null;
         }
 
-        CraftingGrid.CraftingGridSlot shieldSlot = null;
-        CraftingGrid.CraftingGridSlot bannerSlot = null;
+        var shield = ItemStack.AIR;
+        var bannerItem = ItemStack.AIR;
 
         for (var gridSlot : nonEmptySlots) {
             var item = gridSlot.item();
 
-            if (this.target.matches(item) && !(this.banner.matches(item) && BANNER_COLORS.containsKey(item.material()))) {
-                if (shieldSlot != null) {
+            if (this.banner.matches(item) && BANNER_COLORS.containsKey(item.material())) {
+                if (!bannerItem.isAir()) {
                     return null;
                 }
 
+                bannerItem = item;
+            } else if (this.target.matches(item) && shield.isAir()) {
                 var existingPatterns = item.get(DataComponents.BANNER_PATTERNS);
+
                 if (existingPatterns != null && !existingPatterns.layers().isEmpty()) {
                     return null;
                 }
 
-                shieldSlot = gridSlot;
-            } else if (this.banner.matches(item) && BANNER_COLORS.containsKey(item.material())) {
-                if (bannerSlot != null) {
-                    return null;
-                }
-                bannerSlot = gridSlot;
+                shield = item;
             } else {
                 return null;
             }
         }
 
-        if (shieldSlot == null || bannerSlot == null) {
+        if (shield.isAir() || bannerItem.isAir()) {
             return null;
         }
 
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
-        usage.addTo(shieldSlot.slotIndex(), 1);
-        usage.addTo(bannerSlot.slotIndex(), 1);
-
-        var bannerItem = bannerSlot.item();
         var bannerPatterns = bannerItem.get(DataComponents.BANNER_PATTERNS);
         var bannerColor = BANNER_COLORS.get(bannerItem.material());
-
-        var result = this.result.apply(shieldSlot.item());
+        var result = this.result.apply(shield);
 
         if (result.isAir()) {
             return null;
@@ -91,6 +82,6 @@ public record ShieldDecorationCraftingRecipe(Ingredient target, Ingredient banne
         result = bannerPatterns == null ? result.without(DataComponents.BANNER_PATTERNS) : result.with(DataComponents.BANNER_PATTERNS, bannerPatterns);
         result = result.with(DataComponents.BASE_COLOR, bannerColor);
 
-        return new CraftingRecipeMatch(this, result, usage, craftingGrid);
+        return CraftingRecipeMatch.create(this, result, craftingGrid);
     }
 }

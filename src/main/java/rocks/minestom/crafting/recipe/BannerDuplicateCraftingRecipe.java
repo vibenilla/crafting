@@ -1,6 +1,5 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -32,55 +31,33 @@ public record BannerDuplicateCraftingRecipe(Ingredient banner, RecipeResult resu
             return null;
         }
 
-        Material bannerColor = null;
-        CraftingGrid.CraftingGridSlot patternedBannerSlot = null;
-        CraftingGrid.CraftingGridSlot blankBannerSlot = null;
+        var bannerColor = nonEmptySlots.getFirst().item().material();
+        var source = ItemStack.AIR;
+
+        if (!BANNER_MATERIALS.contains(bannerColor)) {
+            return null;
+        }
 
         for (var gridSlot : nonEmptySlots) {
             var item = gridSlot.item();
 
-            if (!this.banner.matches(item) || !BANNER_MATERIALS.contains(item.material())) {
-                return null;
-            }
-
-            if (bannerColor == null) {
-                bannerColor = item.material();
-            } else if (bannerColor != item.material()) {
+            if (!this.banner.matches(item) || bannerColor != item.material()) {
                 return null;
             }
 
             var patterns = item.get(DataComponents.BANNER_PATTERNS);
             var layerCount = patterns != null ? patterns.layers().size() : 0;
 
-            if (layerCount > 6) {
+            if (layerCount > 6 || layerCount > 0 && !source.isAir()) {
                 return null;
             }
 
             if (layerCount > 0) {
-                if (patternedBannerSlot != null) {
-                    return null;
-                }
-                patternedBannerSlot = gridSlot;
-            } else {
-                if (blankBannerSlot != null) {
-                    return null;
-                }
-                blankBannerSlot = gridSlot;
+                source = item;
             }
         }
 
-        if (patternedBannerSlot == null || blankBannerSlot == null) {
-            return null;
-        }
-
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
-        usage.addTo(patternedBannerSlot.slotIndex(), 1);
-        usage.addTo(blankBannerSlot.slotIndex(), 1);
-
-        var result = this.result.apply(patternedBannerSlot.item());
-
-        return result.isAir() ? null : new CraftingRecipeMatch(this, result, usage, craftingGrid);
+        return source.isAir() ? null : CraftingRecipeMatch.create(this, this.result.apply(source), craftingGrid);
     }
 
     @Override
@@ -92,6 +69,7 @@ public record BannerDuplicateCraftingRecipe(Ingredient banner, RecipeResult resu
 
             if (!slotItem.isAir() && BANNER_MATERIALS.contains(slotItem.material())) {
                 var patterns = slotItem.get(DataComponents.BANNER_PATTERNS);
+
                 if (patterns != null && !patterns.layers().isEmpty()) {
                     remainders.add(slotItem.withAmount(1));
                     continue;

@@ -1,65 +1,58 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.item.component.WrittenBookContent;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 import rocks.minestom.crafting.Ingredient;
 import rocks.minestom.crafting.ItemTagManager;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-public final class BookCloningCraftingRecipe implements CraftingRecipe {
-    private final Ingredient bookCloningTargetIngredient;
-
+public record BookCloningCraftingRecipe(Ingredient source, Ingredient material, int minimum, int maximum,
+                                       RecipeResult result) implements CraftingRecipe {
     public BookCloningCraftingRecipe(ItemTagManager tagManager) {
-        this.bookCloningTargetIngredient = Ingredient.ofTag(tagManager.materials(Key.key("minecraft:book_cloning_target")));
+        this(Ingredient.ofMaterial(Material.WRITTEN_BOOK), Ingredient.ofTag(tagManager.materials(Key.key("minecraft:book_cloning_target"))),
+            0, 1, new RecipeResult(Material.WRITTEN_BOOK));
     }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
         if (nonEmptySlots.size() < 2) {
             return null;
         }
 
-        CraftingGrid.CraftingGridSlot writtenBookSlot = null;
+        var writtenBook = ItemStack.AIR;
         var blankBookCount = 0;
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
 
         for (var gridSlot : nonEmptySlots) {
             var item = gridSlot.item();
 
-            if (item.has(DataComponents.WRITTEN_BOOK_CONTENT)) {
-                if (writtenBookSlot != null) {
+            if (this.source.matches(item)) {
+                if (!writtenBook.isAir()) {
                     return null;
                 }
-                writtenBookSlot = gridSlot;
-            } else if (this.bookCloningTargetIngredient != null && this.bookCloningTargetIngredient.matches(item)) {
+
+                writtenBook = item;
+            } else if (this.material != null && this.material.matches(item)) {
                 blankBookCount++;
-                usage.addTo(gridSlot.slotIndex(), 1);
             } else {
                 return null;
             }
         }
 
-        if (writtenBookSlot == null || blankBookCount < 1) {
-            return null;
-        }
-
-        var writtenBook = writtenBookSlot.item();
         var content = writtenBook.get(DataComponents.WRITTEN_BOOK_CONTENT);
 
-        if (content == null || content.generation() >= 2) {
+        if (content == null || content.generation() < this.minimum || content.generation() > this.maximum) {
             return null;
         }
-
-        usage.addTo(writtenBookSlot.slotIndex(), 1);
 
         var newContent = new WrittenBookContent(
                 content.title(),
@@ -69,24 +62,24 @@ public final class BookCloningCraftingRecipe implements CraftingRecipe {
                 content.resolved()
         );
 
-        var result = writtenBook.with(DataComponents.WRITTEN_BOOK_CONTENT, newContent).withAmount(blankBookCount);
-
-        return new CraftingRecipeMatch(this, result, usage, craftingGrid);
+        var output = this.result.apply(writtenBook, blankBookCount - 1).with(DataComponents.WRITTEN_BOOK_CONTENT, newContent);
+        return CraftingRecipeMatch.create(this, output, craftingGrid);
     }
 
     @Override
     public List<ItemStack> getRemainingItems(CraftingGrid craftingGrid) {
-        var remainders = new ArrayList<ItemStack>(craftingGrid.size());
+        var remainders = new ArrayList<>(Collections.nCopies(craftingGrid.size(), ItemStack.AIR));
 
-        for (var gridSlot : craftingGrid.slots()) {
-            var slotItem = gridSlot.item();
+        for (var index = 0; index < craftingGrid.size(); index++) {
+            var slotItem = craftingGrid.slots()[index].item();
+            var remainder = CraftingRecipe.remainder(slotItem.material());
 
-            if (slotItem.has(DataComponents.WRITTEN_BOOK_CONTENT)) {
-                remainders.add(slotItem.withAmount(1));
-                continue;
+            if (!remainder.isAir()) {
+                remainders.set(index, remainder);
+            } else if (slotItem.has(DataComponents.WRITTEN_BOOK_CONTENT)) {
+                remainders.set(index, slotItem.withAmount(1));
+                break;
             }
-
-            remainders.add(CraftingRecipe.remainder(slotItem.material()));
         }
 
         return remainders;

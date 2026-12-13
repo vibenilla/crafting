@@ -38,7 +38,6 @@ public final class CraftingManager {
     private void registerSpecialRecipes() {
         this.recipes.add(new DecoratedPotCraftingRecipe(this.tagManager));
         this.recipes.add(new BannerDuplicateCraftingRecipe());
-        this.recipes.add(new BookCloningCraftingRecipe(this.tagManager));
         this.recipes.add(new FireworkRocketCraftingRecipe());
         this.recipes.add(new FireworkStarCraftingRecipe());
         this.recipes.add(new FireworkStarFadeCraftingRecipe());
@@ -73,6 +72,11 @@ public final class CraftingManager {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
                 case "minecraft:crafting_shapeless" -> this.loadShapeless(recipeObject);
                 case "minecraft:crafting_transmute" -> this.loadTransmute(recipeObject);
+                case "minecraft:crafting_special_bookcloning" -> {
+                    var generations = bounds(recipeObject.get("allowed_generations"), 0, 1, 2);
+                    this.recipes.add(new BookCloningCraftingRecipe(this.ingredient(recipeObject, "source"), this.ingredient(recipeObject, "material"),
+                        generations.minimum(), generations.maximum(), RecipeResult.read(recipeObject.get("result"), false)));
+                }
                 case "minecraft:crafting_dye" -> this.recipes.add(new ArmorDyeCraftingRecipe(
                     this.ingredient(recipeObject, "target"), this.ingredient(recipeObject, "dye"), RecipeResult.read(recipeObject.get("result"), false)));
                 case "minecraft:crafting_imbue" -> this.recipes.add(new TippedArrowCraftingRecipe(

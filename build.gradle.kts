@@ -69,6 +69,16 @@ publishing {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            ivy("https://piston-data.mojang.com/v1/objects/") {
+                patternLayout { artifact("[revision]/[artifact].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule("com.mojang", "client") }
+    }
+
     mavenCentral()
 
     maven("https://central.sonatype.com/repository/maven-snapshots/") {
@@ -79,7 +89,13 @@ repositories {
     }
 }
 
+val minecraftClient by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    minecraftClient("com.mojang:client:e877b6a07acd633fb3bb475002175cec036e7b87@jar")
     compileOnly("net.minestom:minestom:$minestomVersion")
     compileOnly("it.unimi.dsi:fastutil:8.5.18")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
@@ -93,6 +109,14 @@ dependencies {
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.11.4")
 }
 
+val testData by tasks.registering(Sync::class) {
+    from(minecraftClient.elements.map { files -> zipTree(files.single()) })
+    include("data/minecraft/recipe/**", "data/minecraft/tags/item/**")
+    into(layout.buildDirectory.dir("test-data"))
+}
+
 tasks.test {
     useJUnitPlatform()
+    inputs.files(testData)
+    workingDir(layout.buildDirectory.dir("test-data"))
 }

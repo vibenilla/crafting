@@ -1,6 +1,7 @@
 package rocks.minestom.crafting;
 
 import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -21,7 +22,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 final class CraftingManagerTest {
     private static final Path DATA_PATH = Path.of("data", "minecraft");
-    private static final CraftingManager CRAFTING_MANAGER = new CraftingManager(DATA_PATH);
+    private static final CraftingManager CRAFTING_MANAGER;
+
+    static {
+        MinecraftServer.init();
+        CRAFTING_MANAGER = new CraftingManager(DATA_PATH);
+    }
 
     @ParameterizedTest(name = "{1}")
     @MethodSource("craftingData")

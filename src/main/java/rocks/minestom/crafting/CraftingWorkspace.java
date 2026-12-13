@@ -17,6 +17,7 @@ import net.minestom.server.statistic.StatisticCategory;
 import net.minestom.server.statistic.StatisticType;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 import org.jspecify.annotations.Nullable;
+import rocks.minestom.crafting.recipe.CraftingRecipe;
 import rocks.minestom.crafting.recipe.CraftingRecipeMatch;
 
 import java.util.Arrays;
@@ -144,12 +145,21 @@ public final class CraftingWorkspace {
     }
 
     public void refresh() {
+        this.refresh(null);
+    }
+
+    private void refresh(@Nullable CraftingRecipe hint) {
         if (this.updatingGrid || this.updatingResult) {
             return;
         }
 
         var grid = this.createGrid();
-        var recipeMatch = this.manager.match(grid);
+        var recipeMatch = this.manager.match(grid, hint);
+
+        if (recipeMatch != null && !this.manager.getBook().allowed(this.owner, recipeMatch.recipe())) {
+            recipeMatch = null;
+        }
+
         this.currentMatch = recipeMatch;
         this.updateResult(recipeMatch == null ? ItemStack.AIR : recipeMatch.result());
     }
@@ -213,6 +223,7 @@ public final class CraftingWorkspace {
             var match = this.currentMatch;
 
             if (match == null || match.result().material() != first || !this.canInteract(this.owner)
+                || !this.manager.getBook().allowed(this.owner, match.recipe())
                 || !this.inventory.getItemStack(this.resultSlot).equals(match.result())
                 || !Arrays.equals(this.createGrid().slots(), match.grid().slots())) {
                 this.refresh();
@@ -234,6 +245,7 @@ public final class CraftingWorkspace {
             }
 
             this.refresh();
+            this.manager.getBook().crafted(this.owner, match);
 
             if (!repeat || this.currentMatch == null || Arrays.equals(this.currentMatch.grid().slots(), match.grid().slots())) {
                 return;

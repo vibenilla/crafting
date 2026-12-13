@@ -2,6 +2,7 @@ package rocks.minestom.crafting.recipe;
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 import rocks.minestom.crafting.Ingredient;
 
@@ -17,7 +18,7 @@ public final class ShapelessCraftingRecipe implements CraftingRecipe {
     }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var nonEmptySlots = craftingGrid.nonEmptySlots();
 
         if (nonEmptySlots.isEmpty() || nonEmptySlots.size() != this.requiredIngredients.size()) {
@@ -54,5 +55,13 @@ public final class ShapelessCraftingRecipe implements CraftingRecipe {
         }
 
         return false;
+    }
+
+    public List<Ingredient> ingredients() {
+        return this.requiredIngredients;
+    }
+
+    public ItemStack result() {
+        return this.resultStack;
     }
 }

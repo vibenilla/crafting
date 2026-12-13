@@ -31,6 +31,7 @@ public final class CraftingManager {
 
     private final ItemTagManager tagManager;
     private final CraftingMaps maps;
+    private final CraftingBook book = new CraftingBook(this);
     private final List<CraftingRecipe> recipes = new ArrayList<>();
     private final Map<AbstractInventory, CraftingWorkspace> workspaces = Collections.synchronizedMap(new IdentityHashMap<>());
     private final Map<UUID, List<ItemStack>> pendingReturns = new ConcurrentHashMap<>();
@@ -52,6 +53,10 @@ public final class CraftingManager {
 
     public CraftingMaps getMaps() {
         return this.maps;
+    }
+
+    public CraftingBook getBook() {
+        return this.book;
     }
 
     public void setDropHandler(BiPredicate<Player, ItemStack> dropHandler) {
@@ -103,13 +108,15 @@ public final class CraftingManager {
                     .filter(Files::isRegularFile)
                     .filter(filePath -> filePath.toString().endsWith(".json"))
                     .sorted()
-                    .forEach(this::readRecipe);
+                    .forEach(path -> this.readRecipe(recipeDirectory, path));
         } catch (IOException exception) {
             LOGGER.error("Failed to enumerate recipes in {}", recipeDirectory, exception);
         }
     }
 
-    private void readRecipe(Path recipePath) {
+    private void readRecipe(Path directory, Path recipePath) {
+        var previousSize = this.recipes.size();
+
         try (var reader = Files.newBufferedReader(recipePath)) {
             var recipeObject = JsonParser.parseReader(reader).getAsJsonObject();
             var recipeType = Key.key(recipeObject.get("type").getAsString()).asString();
@@ -154,7 +161,16 @@ public final class CraftingManager {
                 case "minecraft:crafting_imbue" -> this.recipes.add(new TippedArrowCraftingRecipe(
                     this.ingredient(recipeObject, "source"), this.ingredient(recipeObject, "material"), RecipeResult.read(recipeObject.get("result"), false)));
             }
+
+            if (this.recipes.size() > previousSize) {
+                var name = directory.relativize(recipePath).toString().replace('\\', '/');
+                this.book.add(Key.key("minecraft", name.substring(0, name.length() - 5)), this.recipes.getLast(), recipeObject);
+            }
         } catch (Exception exception) {
+            if (this.recipes.size() > previousSize) {
+                this.recipes.removeLast();
+            }
+
             LOGGER.error("Failed to parse recipe {}", recipePath, exception);
         }
     }
@@ -372,8 +388,20 @@ public final class CraftingManager {
     }
 
     public @Nullable CraftingRecipeMatch match(CraftingGrid grid) {
+        return this.match(grid, null);
+    }
+
+    public @Nullable CraftingRecipeMatch match(CraftingGrid grid, @Nullable CraftingRecipe hint) {
         if (grid.nonEmptySlots().isEmpty()) {
             return null;
+        }
+
+        if (hint != null && this.book.id(hint) != null) {
+            var match = hint.match(grid);
+
+            if (match != null) {
+                return match;
+            }
         }
 
         for (var recipe : this.recipes) {
@@ -396,6 +424,7 @@ public final class CraftingManager {
         }
 
         player.eventNode().addListener(this.tickListener).addListener(this.deathListener);
+        this.book.register(player);
         this.restorePending(player);
         workspace.refresh();
     }
@@ -403,7 +432,33 @@ public final class CraftingManager {
     public void unregisterPlayer(Player player) {
         player.eventNode().removeListener(this.tickListener).removeListener(this.deathListener);
         this.reset(player, true);
-        this.workspaces.remove(player.getInventory());
+
+        if (this.workspaces.remove(player.getInventory()) != null) {
+            this.book.unregister();
+        }
+    }
+
+    void refreshWorkspaces() {
+        var players = new ArrayList<Player>();
+
+        synchronized (this.workspaces) {
+            this.workspaces.values().forEach(workspace -> players.add(workspace.owner()));
+        }
+
+        players.forEach(player -> player.scheduleNextTick(ignored -> this.refresh(player)));
+    }
+
+    public void refresh(Player player) {
+        var personal = this.workspace(player.getInventory());
+        var table = this.workspace(player.getOpenInventory());
+
+        if (personal != null) {
+            personal.refresh();
+        }
+
+        if (table != null) {
+            table.refresh();
+        }
     }
 
     public void reset(Player player, boolean dropOnly) {

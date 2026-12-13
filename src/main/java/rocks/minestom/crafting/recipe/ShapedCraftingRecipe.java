@@ -2,6 +2,7 @@ package rocks.minestom.crafting.recipe;
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minestom.server.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
 import rocks.minestom.crafting.Ingredient;
 
@@ -15,7 +16,7 @@ public final class ShapedCraftingRecipe implements CraftingRecipe {
     public ShapedCraftingRecipe(int patternWidth, int patternHeight, Ingredient[] patternIngredients, ItemStack resultStack) {
         this.patternWidth = patternWidth;
         this.patternHeight = patternHeight;
-        this.patternIngredients = patternIngredients;
+        this.patternIngredients = patternIngredients.clone();
         this.resultStack = resultStack;
         var presentIngredientCount = 0;
 
@@ -29,7 +30,7 @@ public final class ShapedCraftingRecipe implements CraftingRecipe {
     }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid craftingGrid) {
         var trimmedGrid = craftingGrid.trimmed();
 
         if (trimmedGrid.ingredientCount() != this.requiredIngredientCount) {
@@ -53,7 +54,7 @@ public final class ShapedCraftingRecipe implements CraftingRecipe {
         return new CraftingRecipeMatch(this, this.resultStack, usage, craftingGrid);
     }
 
-    private Int2IntOpenHashMap tryMatch(CraftingGrid.TrimmedGrid trimmedGrid, boolean mirrorPattern) {
+    private @Nullable Int2IntOpenHashMap tryMatch(CraftingGrid.TrimmedGrid trimmedGrid, boolean mirrorPattern) {
         var usage = new Int2IntOpenHashMap();
         usage.defaultReturnValue(0);
 
@@ -88,5 +89,17 @@ public final class ShapedCraftingRecipe implements CraftingRecipe {
 
     public ItemStack result() {
         return this.resultStack;
+    }
+
+    public int width() {
+        return this.patternWidth;
+    }
+
+    public int height() {
+        return this.patternHeight;
+    }
+
+    public Ingredient[] pattern() {
+        return this.patternIngredients.clone();
     }
 }

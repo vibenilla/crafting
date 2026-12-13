@@ -250,6 +250,7 @@ public final class CraftingWorkspace {
             default -> -1;
         };
         var shift = click instanceof Click.LeftShift || click instanceof Click.RightShift;
+        var insertBundle = click instanceof Click.Left && CraftingBundle.isBundle(cursor);
 
         if (click instanceof Click.Middle) {
             if (cursor.isAir() && this.owner.getGameMode() == GameMode.CREATIVE) {
@@ -271,7 +272,23 @@ public final class CraftingWorkspace {
             if (!cursor.isAir()) {
                 return false;
             }
+        } else if (insertBundle) {
+            if (!CraftingBundle.fits(cursor, preview)) {
+                CraftingBundle.fail(this.owner);
+                return false;
+            }
         } else if (click instanceof Click.Left || click instanceof Click.Right) {
+            if (CraftingBundle.isBundle(preview)) {
+                if (click instanceof Click.Right && cursor.isAir()) {
+                    return false;
+                }
+
+                if (click instanceof Click.Left && !cursor.isAir()) {
+                    CraftingBundle.fail(this.owner);
+                    return false;
+                }
+            }
+
             if (!cursor.isAir() && (!cursor.isSimilar(preview) || cursor.amount() + preview.amount() > cursor.maxStackSize())) {
                 return false;
             }
@@ -308,6 +325,8 @@ public final class CraftingWorkspace {
             this.owner.getStatisticValueMap().merge(new PlayerStatistic(StatisticCategory.DROPPED, output.material().id()), crafted, Integer::sum);
             this.owner.getStatisticValueMap().merge(new PlayerStatistic(StatisticType.DROP), 1, Integer::sum);
             crafted = drop.all() ? crafted : 1;
+        } else if (insertBundle) {
+            CraftingBundle.insert(this.owner, cursor, output);
         } else {
             if (!cursor.isAir() && !cursor.isSimilar(output)) {
                 return false;

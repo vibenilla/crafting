@@ -1,62 +1,35 @@
 package rocks.minestom.crafting.recipe;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import net.minestom.server.component.DataComponentMap;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import org.jspecify.annotations.Nullable;
 import rocks.minestom.crafting.CraftingGrid;
+import rocks.minestom.crafting.Ingredient;
 
-public final class TippedArrowCraftingRecipe implements CraftingRecipe {
+public record TippedArrowCraftingRecipe(Ingredient source, Ingredient material, RecipeResult result) implements CraftingRecipe {
+    public TippedArrowCraftingRecipe() {
+        this(Ingredient.ofMaterial(Material.LINGERING_POTION), Ingredient.ofMaterial(Material.ARROW),
+            new RecipeResult(Material.TIPPED_ARROW, 8, DataComponentMap.EMPTY));
+    }
 
     @Override
-    public CraftingRecipeMatch match(CraftingGrid craftingGrid) {
-        if (craftingGrid.width() != 3 || craftingGrid.height() != 3) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid grid) {
+        if (grid.width() != 3 || grid.height() != 3) {
             return null;
         }
 
-        if (craftingGrid.nonEmptySlots().size() != 9) {
-            return null;
-        }
+        for (var index = 0; index < grid.size(); index++) {
+            var ingredient = index == 4 ? this.source : this.material;
 
-        CraftingGrid.CraftingGridSlot potionSlot = null;
-        var usage = new Int2IntOpenHashMap();
-        usage.defaultReturnValue(0);
-
-        for (var rowIndex = 0; rowIndex < 3; rowIndex++) {
-            for (var columnIndex = 0; columnIndex < 3; columnIndex++) {
-                var gridSlot = craftingGrid.slot(columnIndex, rowIndex);
-                var item = gridSlot.item();
-
-                if (item.isAir()) {
-                    return null;
-                }
-
-                if (columnIndex == 1 && rowIndex == 1) {
-                    if (item.material() != Material.LINGERING_POTION) {
-                        return null;
-                    }
-                    potionSlot = gridSlot;
-                } else {
-                    if (item.material() != Material.ARROW) {
-                        return null;
-                    }
-                }
-
-                usage.addTo(gridSlot.slotIndex(), 1);
+            if (!ingredient.matches(grid.slots()[index].item())) {
+                return null;
             }
         }
 
-        if (potionSlot == null) {
-            return null;
-        }
-
-        var potionContents = potionSlot.item().get(DataComponents.POTION_CONTENTS);
-        var result = ItemStack.of(Material.TIPPED_ARROW, 8);
-
-        if (potionContents != null) {
-            result = result.with(DataComponents.POTION_CONTENTS, potionContents);
-        }
-
-        return new CraftingRecipeMatch(this, result, usage, craftingGrid);
+        var contents = grid.slot(1, 1).item().get(DataComponents.POTION_CONTENTS);
+        var output = this.result.create();
+        output = contents == null ? output.without(DataComponents.POTION_CONTENTS) : output.with(DataComponents.POTION_CONTENTS, contents);
+        return CraftingRecipeMatch.create(this, output, grid);
     }
 }

@@ -37,7 +37,6 @@ public final class CraftingManager {
 
     private void registerSpecialRecipes() {
         this.recipes.add(new DecoratedPotCraftingRecipe(this.tagManager));
-        this.recipes.add(new ArmorDyeCraftingRecipe(this.tagManager));
         this.recipes.add(new BannerDuplicateCraftingRecipe());
         this.recipes.add(new BookCloningCraftingRecipe(this.tagManager));
         this.recipes.add(new FireworkRocketCraftingRecipe());
@@ -46,7 +45,6 @@ public final class CraftingManager {
         this.recipes.add(new MapExtendingCraftingRecipe());
         this.recipes.add(new RepairItemCraftingRecipe());
         this.recipes.add(new ShieldDecorationCraftingRecipe());
-        this.recipes.add(new TippedArrowCraftingRecipe());
     }
 
     private void loadRecipes(Path recipeDirectory) {
@@ -75,6 +73,10 @@ public final class CraftingManager {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
                 case "minecraft:crafting_shapeless" -> this.loadShapeless(recipeObject);
                 case "minecraft:crafting_transmute" -> this.loadTransmute(recipeObject);
+                case "minecraft:crafting_dye" -> this.recipes.add(new ArmorDyeCraftingRecipe(
+                    this.ingredient(recipeObject, "target"), this.ingredient(recipeObject, "dye"), RecipeResult.read(recipeObject.get("result"), false)));
+                case "minecraft:crafting_imbue" -> this.recipes.add(new TippedArrowCraftingRecipe(
+                    this.ingredient(recipeObject, "source"), this.ingredient(recipeObject, "material"), RecipeResult.read(recipeObject.get("result"), false)));
             }
         } catch (Exception exception) {
             LOGGER.error("Failed to parse recipe {}", recipePath, exception);
@@ -240,7 +242,11 @@ public final class CraftingManager {
         return new Bounds(minimum, maximum);
     }
 
-    private Ingredient parseIngredient(JsonElement ingredientElement) {
+    private Ingredient ingredient(JsonObject object, String name) {
+        return Objects.requireNonNull(this.parseIngredient(object.get(name)), "Missing or invalid ingredient: " + name);
+    }
+
+    private @Nullable Ingredient parseIngredient(@Nullable JsonElement ingredientElement) {
         if (ingredientElement == null) {
             return null;
         }

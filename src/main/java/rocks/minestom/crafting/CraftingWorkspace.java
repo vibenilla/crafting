@@ -68,7 +68,8 @@ public final class CraftingWorkspace {
     public boolean canInteract(Player player) {
         return this.owner == player && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR
             && !this.updatingGrid && !this.updatingResult
-            && (!(this.inventory instanceof CraftingTableInventory table) || table.isValid(player));
+            && (this.inventory instanceof CraftingTableInventory table ? player.getOpenInventory() == table && table.isValid(player)
+                : player.getOpenInventory() == null);
     }
 
     public void collect() {

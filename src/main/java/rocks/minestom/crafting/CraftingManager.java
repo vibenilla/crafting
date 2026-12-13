@@ -7,7 +7,7 @@ import net.kyori.adventure.key.Key;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.EventListener;
-import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.Inventory;
@@ -36,7 +36,7 @@ public final class CraftingManager {
     private final Map<UUID, List<ItemStack>> pendingReturns = new ConcurrentHashMap<>();
     private volatile BiPredicate<Player, ItemStack> dropHandler = CraftingTransfer::spawn;
     private final EventListener<PlayerTickEvent> tickListener = EventListener.of(PlayerTickEvent.class, event -> this.tick(event.getPlayer()));
-    private final EventListener<PlayerRespawnEvent> respawnListener = EventListener.of(PlayerRespawnEvent.class, event -> this.reset(event.getPlayer(), true));
+    private final EventListener<PlayerDeathEvent> deathListener = EventListener.of(PlayerDeathEvent.class, event -> this.reset(event.getPlayer(), true));
 
     public CraftingManager(Path dataDirectory) {
         this(dataDirectory, new CraftingMaps.Memory());
@@ -66,8 +66,16 @@ public final class CraftingManager {
         var remaining = dropOnly ? item : CraftingTransfer.store(player, item);
 
         if (!remaining.isAir() && !this.drop(player, remaining)) {
-            this.pendingReturns.computeIfAbsent(player.getUuid(), ignored -> new ArrayList<>()).add(remaining);
+            this.defer(player, remaining);
         }
+    }
+
+    private void defer(Player player, ItemStack item) {
+        this.pendingReturns.compute(player.getUuid(), (ignored, pending) -> {
+            var items = pending == null ? new ArrayList<ItemStack>() : pending;
+            items.add(item);
+            return items;
+        });
     }
 
     void restorePending(Player player) {
@@ -78,7 +86,7 @@ public final class CraftingManager {
                 var remaining = CraftingTransfer.store(player, item);
 
                 if (!remaining.isAir()) {
-                    this.pendingReturns.computeIfAbsent(player.getUuid(), ignored -> new ArrayList<>()).add(remaining);
+                    this.defer(player, remaining);
                 }
             }
         }
@@ -387,13 +395,13 @@ public final class CraftingManager {
             return;
         }
 
-        player.eventNode().addListener(this.tickListener).addListener(this.respawnListener);
+        player.eventNode().addListener(this.tickListener).addListener(this.deathListener);
         this.restorePending(player);
         workspace.refresh();
     }
 
     public void unregisterPlayer(Player player) {
-        player.eventNode().removeListener(this.tickListener).removeListener(this.respawnListener);
+        player.eventNode().removeListener(this.tickListener).removeListener(this.deathListener);
         this.reset(player, true);
         this.workspaces.remove(player.getInventory());
     }

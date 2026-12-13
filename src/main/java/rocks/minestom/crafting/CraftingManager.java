@@ -5,14 +5,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
-import net.minestom.server.codec.Transcoder;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
-import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import rocks.minestom.crafting.recipe.*;
@@ -45,7 +43,6 @@ public final class CraftingManager {
         this.recipes.add(new FireworkRocketCraftingRecipe());
         this.recipes.add(new FireworkStarCraftingRecipe());
         this.recipes.add(new FireworkStarFadeCraftingRecipe());
-        this.recipes.add(new MapCloningCraftingRecipe());
         this.recipes.add(new MapExtendingCraftingRecipe());
         this.recipes.add(new RepairItemCraftingRecipe());
         this.recipes.add(new ShieldDecorationCraftingRecipe());
@@ -161,7 +158,7 @@ public final class CraftingManager {
             }
         }
 
-        var resultStack = this.readResult(resultElement, "shaped");
+        var resultStack = RecipeResult.read(resultElement, false).create();
 
         if (!unusedSymbols.isEmpty() || resultStack.isAir()) {
             return;
@@ -192,7 +189,7 @@ public final class CraftingManager {
             return;
         }
 
-        var resultStack = this.readResult(resultElement, "shapeless");
+        var resultStack = RecipeResult.read(resultElement, false).create();
 
         if (resultStack.isAir()) {
             return;
@@ -217,18 +214,30 @@ public final class CraftingManager {
             return;
         }
 
-        var resultStack = this.readResult(resultElement, "transmute");
+        var bounds = bounds(recipeObject.get("material_count"), 1, 1, 8);
+        var addCount = recipeObject.has("add_material_count_to_result") && recipeObject.get("add_material_count_to_result").getAsBoolean();
+        this.recipes.add(new TransmuteCraftingRecipe(baseIngredient, catalystIngredient, bounds.minimum(), bounds.maximum(),
+            addCount, RecipeResult.read(resultElement, true)));
+    }
 
-        if (resultStack.isAir()) {
-            return;
+    private static Bounds bounds(@Nullable JsonElement value, int lower, int defaultMaximum, int upper) {
+        var minimum = lower;
+        var maximum = defaultMaximum;
+
+        if (value != null && value.isJsonObject()) {
+            var object = value.getAsJsonObject();
+            minimum = object.has("min") ? object.get("min").getAsBigDecimal().intValueExact() : lower;
+            maximum = object.has("max") ? object.get("max").getAsBigDecimal().intValueExact() : upper;
+        } else if (value != null) {
+            minimum = value.getAsBigDecimal().intValueExact();
+            maximum = minimum;
         }
 
-        this.recipes.add(new TransmuteCraftingRecipe(
-                baseIngredient,
-                catalystIngredient,
-                resultStack.material(),
-                resultStack.amount(),
-                resultStack.componentPatch()));
+        if (minimum < lower || maximum > upper || maximum < minimum) {
+            throw new IllegalArgumentException("Invalid recipe bounds");
+        }
+
+        return new Bounds(minimum, maximum);
     }
 
     private Ingredient parseIngredient(JsonElement ingredientElement) {
@@ -280,25 +289,7 @@ public final class CraftingManager {
         return Ingredient.ofMaterial(material);
     }
 
-    private ItemStack readResult(JsonElement resultElement, String recipeType) {
-        try {
-            JsonObject resultObject;
-
-            if (resultElement.isJsonPrimitive()) {
-                resultObject = new JsonObject();
-                resultObject.addProperty("id", resultElement.getAsString());
-            } else {
-                resultObject = resultElement.getAsJsonObject();
-            }
-
-            return ItemStack.CODEC.decode(Transcoder.JSON, resultObject).orElse(ItemStack.AIR);
-        } catch (Exception exception) {
-            LOGGER.warn("Failed to decode {} recipe result {}", recipeType, resultElement, exception);
-            return ItemStack.AIR;
-        }
-    }
-
-    public CraftingRecipeMatch match(CraftingGrid grid) {
+    public @Nullable CraftingRecipeMatch match(CraftingGrid grid) {
         if (grid.nonEmptySlots().isEmpty()) {
             return null;
         }
@@ -339,5 +330,8 @@ public final class CraftingManager {
 
     public @Nullable CraftingWorkspace workspace(AbstractInventory inventory) {
         return this.workspaces.get(inventory);
+    }
+
+    private record Bounds(int minimum, int maximum) {
     }
 }

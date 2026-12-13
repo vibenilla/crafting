@@ -2,7 +2,8 @@ package rocks.minestom.crafting;
 
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import org.jetbrains.annotations.Nullable;
+import net.minestom.server.registry.TagKey;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -33,6 +34,18 @@ public final class Ingredient {
         }
 
         return new Ingredient(new LinkedHashSet<>(tagMaterials));
+    }
+
+    public static Ingredient vanillaTag(TagKey<Material> key) {
+        var materials = new LinkedHashSet<Material>();
+
+        for (var material : Material.values()) {
+            if (key.contains(Material.staticRegistry(), material)) {
+                materials.add(material);
+            }
+        }
+
+        return new Ingredient(materials);
     }
 
     public Set<Material> getMaterials() {

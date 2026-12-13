@@ -10,6 +10,7 @@ import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.Material;
+import net.minestom.server.item.component.FireworkExplosion.Shape;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,9 +39,6 @@ public final class CraftingManager {
     private void registerSpecialRecipes() {
         this.recipes.add(new DecoratedPotCraftingRecipe(this.tagManager));
         this.recipes.add(new BannerDuplicateCraftingRecipe());
-        this.recipes.add(new FireworkRocketCraftingRecipe());
-        this.recipes.add(new FireworkStarCraftingRecipe());
-        this.recipes.add(new FireworkStarFadeCraftingRecipe());
         this.recipes.add(new MapExtendingCraftingRecipe());
         this.recipes.add(new RepairItemCraftingRecipe());
         this.recipes.add(new ShieldDecorationCraftingRecipe());
@@ -72,6 +70,22 @@ public final class CraftingManager {
                 case "minecraft:crafting_shaped" -> this.loadShaped(recipeObject);
                 case "minecraft:crafting_shapeless" -> this.loadShapeless(recipeObject);
                 case "minecraft:crafting_transmute" -> this.loadTransmute(recipeObject);
+                case "minecraft:crafting_special_firework_rocket" -> this.recipes.add(new FireworkRocketCraftingRecipe(
+                    this.ingredient(recipeObject, "shell"), this.ingredient(recipeObject, "fuel"), this.ingredient(recipeObject, "star"),
+                    RecipeResult.read(recipeObject.get("result"), false)));
+                case "minecraft:crafting_special_firework_star_fade" -> this.recipes.add(new FireworkStarFadeCraftingRecipe(
+                    this.ingredient(recipeObject, "target"), this.ingredient(recipeObject, "dye"), RecipeResult.read(recipeObject.get("result"), false)));
+                case "minecraft:crafting_special_firework_star" -> {
+                    var shapes = new LinkedHashMap<Shape, Ingredient>();
+                    var definitions = recipeObject.getAsJsonObject("shapes");
+
+                    for (var name : definitions.keySet()) {
+                        shapes.put(Shape.valueOf(name.toUpperCase(Locale.ROOT)), this.ingredient(definitions, name));
+                    }
+
+                    this.recipes.add(new FireworkStarCraftingRecipe(this.ingredient(recipeObject, "fuel"), this.ingredient(recipeObject, "dye"),
+                        this.ingredient(recipeObject, "trail"), this.ingredient(recipeObject, "twinkle"), shapes, RecipeResult.read(recipeObject.get("result"), false)));
+                }
                 case "minecraft:crafting_special_bookcloning" -> {
                     var generations = bounds(recipeObject.get("allowed_generations"), 0, 1, 2);
                     this.recipes.add(new BookCloningCraftingRecipe(this.ingredient(recipeObject, "source"), this.ingredient(recipeObject, "material"),
